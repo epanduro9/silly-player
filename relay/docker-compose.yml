@@ -1,0 +1,23 @@
+services:
+  navidrome-sync-relay:
+    build: .
+    image: navidrome-sync-relay:latest
+    container_name: navidrome-sync-relay
+    restart: unless-stopped
+    ports:
+      - "8091:8080"
+    environment:
+      PORT: "8080"
+      # Shared-playlist API (shared-api.js): persistent data + the
+      # Navidrome instance logins are verified against.
+      DATA_DIR: "/data"
+      # Point at your Navidrome (see .env.example). The default
+      # assumes Navidrome reachable from the host at :4533.
+      NAVIDROME_URL: "${NAVIDROME_URL:-http://host.docker.internal:4533}"
+      # GRACE_MS: "60000"   # host rejoin window (default 60s)
+      # IDLE_MS: "7200000"  # idle session expiry (default 2h)
+    volumes:
+      # Shared playlists, covers and per-user order survive recreates.
+      # The container runs as uid 1000 (node); the host dir must be
+      # writable by it: mkdir -p data && chown 1000:1000 data
+      - ./data:/data

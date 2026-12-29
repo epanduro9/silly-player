@@ -1,0 +1,20 @@
+# Personal / secret — never commit
+local.properties
+keystore.properties
+*.keystore
+.env
+debug.keystore
+
+# Build output
+build/
+.gradle/
+.kotlin/
+node_modules/
+data/
+*.apk
+output-metadata.json
+
+# OS / editor
+.DS_Store
+.idea/
+*.iml

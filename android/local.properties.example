@@ -1,0 +1,13 @@
+# Copy to local.properties (never commit the copy).
+# sdk.dir is only needed if ANDROID_HOME is not set.
+# sdk.dir=/path/to/android-sdk
+
+# Personal flavor only: your own build's identity and endpoints.
+# The public flavor ignores all of these.
+# personal.applicationId=com.example.myplayer
+# personal.ownerName=YourName
+# personal.partnerName=PartnerName
+# personal.serverUrl=https://music.example.com
+# personal.username=your-username
+# personal.playerOrigin=https://player.example.com
+# personal.updateManifestUrl=https://player.example.com/updates/latest.json

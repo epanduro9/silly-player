@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Silly Player</title>
+<meta name="description" content="Silly Player — a silly little Navidrome music player, web edition">
+<meta name="theme-color" content="#1e1b26">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Music">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/listen.css?v=11">
+</head>
+<body>
+<canvas id="backdrop" aria-hidden="true"></canvas>
+<div id="app"></div>
+<div id="miniplayer" hidden></div>
+<nav id="tabbar" hidden></nav>
+<div id="playerOverlay" hidden></div>
+<div id="sheet" hidden></div>
+<div id="toast" hidden></div>
+<audio id="audio" preload="auto" playsinline></audio>
+<script src="js/config.js?v=11"></script>
+<script>if(window.PLAYER_CONFIG&&window.PLAYER_CONFIG.appName)document.title=window.PLAYER_CONFIG.appName;</script>
+<script src="js/md5.js?v=11"></script>
+<script src="js/themes.js?v=11"></script>
+<script src="js/listen-sync.js?v=11"></script>
+<script src="js/app.js?v=11"></script>
+</body>
+</html>

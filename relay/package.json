@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "ws": "^8.18.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
+  },
+  "description": "Listen Together relay + shared playlists/covers/order/radio API for Silly Player (Navidrome clients)",
+  "engines": {
+    "node": ">=18"
+  },
+  "main": "server.js",
+  "name": "navidrome-sync-relay",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "version": "1.2.0"
+}

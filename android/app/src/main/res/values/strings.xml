@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_now_playing_description">Artwork, song and playback controls in your theme</string>
+    <string name="widget_moods_description">Big mood buttons and Smart Radio — page left and right</string>
+</resources>
