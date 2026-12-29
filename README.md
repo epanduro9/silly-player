@@ -75,6 +75,17 @@ Highlights:
   config). Public theme names are a display-name map over the same
   theme ids, so settings survive renames.
 
+## Latest changes
+
+- **4.3.0** — fix: theme seek-bar scenes could draw giant/oversized
+  and cover the player (a playhead coordinate was passed where a
+  scale unit belonged); scenes now stay sized to the screen. Web
+  player scene-safety pass too (reduced-motion first frame, scene
+  art positioning, landscape column spacing). Plus the 4.2
+  update-check honesty fix.
+- **4.1.0** — sleep timer, Duet Stats, karaoke lyrics, Smart Radio,
+  home-screen widgets.
+
 ## Notes
 
 - You need your own Navidrome (or other Subsonic-API) server and an

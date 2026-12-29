@@ -113,4 +113,21 @@ object GhibliGeometry {
     /** Scene speed factor: full while playing, calm drift paused.
      *  The phase clock accumulates, so toggling never jumps. */
     fun speedFactor(playing: Boolean): Float = if (playing) 1f else 0.35f
+
+    /**
+     * Scale unit for drawGhibliSeek motifs: ONE dp in device pixels.
+     * The seek painters size every motif as a multiple of this unit
+     * (soot r = 8 units, lantern glow = ~16 units, ...), so the unit
+     * must come from the display density ONLY — never from a
+     * coordinate. v4.2 passed the playhead X (hundreds of px) here by
+     * name collision (`px` meant playhead in drawThemedSeek but scale
+     * unit in drawGhibliSeek), which drew motifs thousands of px
+     * across, unclipped, over the artwork/title/controls.
+     */
+    fun seekUnitPx(density: Float): Float = density.coerceIn(0.5f, 4f)
+
+    /** Farthest any seek motif reaches from the seek centre line, in
+     *  [seekUnitPx] units (crystal/lantern/kodama glows). With a
+     *  36dp seek canvas + 10dp clip margin, 28 units are available. */
+    const val SEEK_MAX_EXTENT_UNITS = 25f
 }

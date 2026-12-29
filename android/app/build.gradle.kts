@@ -33,8 +33,8 @@ android {
         applicationId = "com.sillyplayer.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 23
-        versionName = "4.1.0"
+        versionCode = 25
+        versionName = "4.3.0"
     }
 
     // One codebase, two flavors:
@@ -48,7 +48,7 @@ android {
         create("personal") {
             dimension = "variant"
             applicationId = local("personal.applicationId", "com.sillyplayer.app.personal")
-            versionName = "1.0.0-v4.1"
+            versionName = "1.0.0-v4.3"
             manifestPlaceholders["appLabel"] = "Navidrome Player"
             buildConfigField("boolean", "PUBLIC_VARIANT", "false")
             buildConfigField("String", "OWNER_NAME", quoted(local("personal.ownerName")))

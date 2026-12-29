@@ -224,7 +224,7 @@ object DuetFormat {
         if (count == 1) "1 session" else "$count sessions"
 
     /**
-     * "alice queues most (12) · bob skips most (5)" style summary.
+     * "Edwin queues most (12) · Jelly skips most (5)" style summary.
      * Ties and all-zero maps produce no claim for that verb.
      */
     fun whoDoesWhat(actions: Map<String, DuetActions>): List<String> {

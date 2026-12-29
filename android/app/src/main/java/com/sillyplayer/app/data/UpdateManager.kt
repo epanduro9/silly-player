@@ -262,8 +262,21 @@ class UpdateManager(private val context: Context) {
         check(manual = true)
     }
 
+    /** Set when the user taps Check while a silent auto-check is already
+     *  running: that in-flight check must report like a manual one
+     *  instead of the tap no-opping into a false "up to date" dialog
+     *  (Edwin, Dec 29: VPN/no-route auto-check + manual tap = Idle
+     *  rendered as up-to-date, server never saw a request). */
+    @Volatile private var manualRequested = false
+
     private fun check(manual: Boolean) {
-        if (checkJob?.isActive == true) return
+        if (checkJob?.isActive == true) {
+            if (manual) {
+                manualRequested = true
+                _state.value = UpdateState.Checking
+            }
+            return
+        }
         val previous = _state.value
         if (manual) _state.value = UpdateState.Checking
         checkJob = scope.launch {
@@ -301,6 +314,8 @@ class UpdateManager(private val context: Context) {
                 }
             }
             prefs.edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis()).apply()
+            val reportManual = manual || manualRequested
+            manualRequested = false
             result.onSuccess { (json, manifest) ->
                 if (UpdateLogic.isNewer(manifest, currentVersionCode)) {
                     prefs.edit().putString(KEY_MANIFEST_JSON, json).apply()
@@ -318,7 +333,7 @@ class UpdateManager(private val context: Context) {
                     _state.value = UpdateState.UpToDate
                 }
             }.onFailure { e ->
-                if (manual) {
+                if (reportManual) {
                     val error = AppError(
                         "UPD-015",
                         "Could not check for updates. Check your connection and try again.",

@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -153,7 +154,14 @@ fun ThemedSeekBar(
                 )
             }
     ) {
-        drawThemedSeek(themeId, p, time.value, shown)
+        // Clip the seek scene to its strip (plus a small margin for
+        // thumb glow/ears): an unclipped canvas let oversized seek
+        // motifs paint over the artwork, title and controls (v4.2).
+        val margin = 10.dp.toPx()
+        clipRect(left = -margin, top = -margin,
+            right = size.width + margin, bottom = size.height + margin) {
+            drawThemedSeek(themeId, p, time.value, shown)
+        }
     }
 }
 

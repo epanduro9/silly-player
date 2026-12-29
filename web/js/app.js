@@ -1,4 +1,4 @@
-/* Navidrome Player — web edition (PWA) v11. Feature parity target with
+/* Navidrome Player — web edition (PWA) v12. Feature parity target with
    the Android app: 40 animated themes (incl. Chiikawa, Hachiware,
    Usagi, Momonga, Cinnamoroll), Moods, Surprise me,
    Discovery, sort + Randomize, Play next / Add to queue, Liked,
@@ -4130,7 +4130,7 @@ function renderSettings(app) {
     (diagnostics.length === 1 ? 'error' : 'errors') + ' with codes</span></span><span>›</span></button>' +
     '</div>' +
     '<h2>About</h2><div class="card"><div class="set-row"><span class="meta">' +
-    '<span class="t">Navidrome Player · Web v11</span><br><span class="s">40 animated themes, shared playlists, Free Radio, Moods, ' +
+    '<span class="t">Navidrome Player · Web v12</span><br><span class="s">40 animated themes, shared playlists, Free Radio, Moods, ' +
     'sleep timer, Duet Stats, karaoke lyrics, Smart Radio, ' +
     'Surprise me. Add to Home Screen for the full-screen app. Offline downloads and CarPlay ' +
     'are Android-only — the browser can’t do them.</span></span></div>' +
@@ -4371,6 +4371,10 @@ function renderPlayerFull() {
   if (sceneAnim) { sceneAnim.canvas = canvas; sceneAnim.ctx = canvas.getContext('2d'); }
   else sceneAnim = new PlayerThemes.Animator(canvas, PlayerThemes.SCENES[settings.style]);
   window.__animators = [backdropAnim, sceneAnim].filter(Boolean);
+  /* position before setPainter: under prefers-reduced-motion the
+     Animator paints synchronously inside setPainter, and the scene
+     must already know where the artwork square is */
+  positionSceneArt();
   sceneAnim.setPainter(PlayerThemes.SCENES[settings.style]);
   positionSceneArt();
   $('#playerClose', ov).onclick = closePlayer;
@@ -4561,7 +4565,7 @@ function checkForWebUpdate() {
   var had = !!$('#updateBanner');
   swReg.update().then(function () {
     setTimeout(function () {
-      if (!had && !$('#updateBanner')) toast('You’re up to date (Web v11)');
+      if (!had && !$('#updateBanner')) toast('You’re up to date (Web v12)');
     }, 1600);
   }).catch(function () { toast('Couldn’t check — are you online?'); });
 }

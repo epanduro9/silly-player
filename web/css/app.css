@@ -520,7 +520,9 @@ body.paused[data-theme="ponyo_ocean"] .seek .thumb{animation-duration:6s}
   #playerOverlay{padding-left:28px;padding-right:28px}
   .player-inner{
     max-width:1120px;min-height:calc(100dvh - var(--safe-t) - var(--safe-b) - 36px);
-    display:grid;align-content:center;column-gap:44px;
+    /* column-gap clears scene side decorations (turrets, bookshelf,
+       orbiting plane extend ~80px past the art) from the title column */
+    display:grid;align-content:center;column-gap:84px;
     grid-template-columns:auto minmax(0,1fr);
     grid-template-areas:
       "top top"

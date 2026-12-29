@@ -124,7 +124,10 @@ fun ThemeBackdrop(themeId: AppThemeId, animated: Boolean = true, modifier: Modif
     val time = rememberAnimatedSeconds(active = animated && themeId in DECOR_THEMES, speed = speed)
     Canvas(modifier.fillMaxSize()) {
         val t = if (animated) time.value else 1.35f
-        drawThemeBackdrop(themeId, p, t)
+        // Clip to the backdrop's own bounds: canvases do not clip by
+        // default, and backdrop shapes must never paint over the
+        // bottom nav / mini player below this box.
+        clipRect { drawThemeBackdrop(themeId, p, t) }
     }
 }
 
@@ -2928,16 +2931,19 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
         AppThemeId.USAGI -> drawPalsSeek(PalsKind.USAGI, t, prog, x0, x1, cy, px)
         AppThemeId.MOMONGA -> drawPalsSeek(PalsKind.MOMONGA, t, prog, x0, x1, cy, px)
         AppThemeId.CINNAMOROLL -> drawPalsSeek(PalsKind.CINNAMOROLL, t, prog, x0, x1, cy, px)
-        AppThemeId.TOTORO_FOREST -> drawGhibliSeek(GhibliKind.TOTORO, t, prog, x0, x1, cy, px)
-        AppThemeId.SPIRITED_BATHHOUSE -> drawGhibliSeek(GhibliKind.BATHHOUSE, t, prog, x0, x1, cy, px)
-        AppThemeId.HOWL_CASTLE -> drawGhibliSeek(GhibliKind.HOWL, t, prog, x0, x1, cy, px)
-        AppThemeId.KIKI_DELIVERY -> drawGhibliSeek(GhibliKind.KIKI, t, prog, x0, x1, cy, px)
-        AppThemeId.PONYO_OCEAN -> drawGhibliSeek(GhibliKind.PONYO, t, prog, x0, x1, cy, px)
-        AppThemeId.LAPUTA_SKY -> drawGhibliSeek(GhibliKind.LAPUTA, t, prog, x0, x1, cy, px)
-        AppThemeId.MONONOKE_FOREST -> drawGhibliSeek(GhibliKind.MONONOKE, t, prog, x0, x1, cy, px)
-        AppThemeId.ARRIETTY_GARDEN -> drawGhibliSeek(GhibliKind.ARRIETTY, t, prog, x0, x1, cy, px)
-        AppThemeId.WHISPER_HEART -> drawGhibliSeek(GhibliKind.WHISPER, t, prog, x0, x1, cy, px)
-        AppThemeId.WIND_RISES -> drawGhibliSeek(GhibliKind.WIND, t, prog, x0, x1, cy, px)
+        // NB: `px` above is the playhead X. The Ghibli seek painters
+        // take a scale unit (1dp in px) instead — passing px was the
+        // v4.2 giant-shapes-covering-the-player bug.
+        AppThemeId.TOTORO_FOREST -> drawGhibliSeek(GhibliKind.TOTORO, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.SPIRITED_BATHHOUSE -> drawGhibliSeek(GhibliKind.BATHHOUSE, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.HOWL_CASTLE -> drawGhibliSeek(GhibliKind.HOWL, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.KIKI_DELIVERY -> drawGhibliSeek(GhibliKind.KIKI, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.PONYO_OCEAN -> drawGhibliSeek(GhibliKind.PONYO, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.LAPUTA_SKY -> drawGhibliSeek(GhibliKind.LAPUTA, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.MONONOKE_FOREST -> drawGhibliSeek(GhibliKind.MONONOKE, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.ARRIETTY_GARDEN -> drawGhibliSeek(GhibliKind.ARRIETTY, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.WHISPER_HEART -> drawGhibliSeek(GhibliKind.WHISPER, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
+        AppThemeId.WIND_RISES -> drawGhibliSeek(GhibliKind.WIND, t, prog, x0, x1, cy, GhibliGeometry.seekUnitPx(density))
     }
 }
 

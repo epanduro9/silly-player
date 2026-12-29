@@ -3115,11 +3115,13 @@ laputa_island: function(c,w,h,t,playing,art,progress){
     c.beginPath(); c.moveTo(0,-11); c.lineTo(6,2); c.lineTo(0,12); c.lineTo(-6,2);
     c.closePath(); c.fill(); c.restore();
   }
-  /* clouds drifting past the island */
+  /* clouds drifting past the island — kept high/small enough to stay
+     above the title clearance (margin-bottom 126px) at max portrait
+     art size: white cloud behind the near-white title washed it out */
   cloud(c,art.x-16,art.y+art.s*0.72,34,'#d8e8f7',0.85);
   cloud(c,art.x+art.s+18,art.y+art.s*0.40,28,'#d8e8f7',0.8);
-  cloud(c,cx-art.s*0.34,topY+wd*0.44,40,'#eaf4ff',0.9);
-  cloud(c,cx+art.s*0.38,topY+wd*0.48,34,'#eaf4ff',0.85);
+  cloud(c,cx-art.s*0.34,topY+wd*0.33,30,'#eaf4ff',0.9);
+  cloud(c,cx+art.s*0.38,topY+wd*0.37,26,'#eaf4ff',0.85);
 },
 mononoke_kodama: function(c,w,h,t,playing,art,progress){
   var cx=art.x+art.s/2, cy=art.y+art.s/2, R=art.s/2;
@@ -3378,7 +3380,12 @@ Animator.prototype.frame = function (now, force) {
   }
   this.lastNow = now;
   var t = reduced ? 4.2 : this.phase;
-  if (this.painter) this.painter(this.ctx, w, h, t, this.playing, this.art, this.progress);
+  /* Scene painters dereference art.x — never hand them null. The first
+     frame can run (reduced-motion resize) before positionSceneArt();
+     a centered default keeps that frame sane instead of throwing and
+     leaving the player half-rendered. Backdrops ignore art. */
+  var art = this.art || { x: Math.max(0, w / 2 - 170), y: 120, s: Math.min(340, w * 0.78) };
+  if (this.painter) this.painter(this.ctx, w, h, t, this.playing, art, this.progress);
 };
 Animator.prototype.loop = function (now) {
   var self = this;

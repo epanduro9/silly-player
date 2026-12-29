@@ -856,7 +856,7 @@ private fun DrawScope.drawBathhouseBackdrop(t: Float) {
             else Color(0xFF4A2028).copy(alpha = 0.75f))
         drawGWindows(0f, h * (base + 0.02f), w, h * 0.10f, t, 714 + k, 16, 2, Color(0xFFFFCA7A))
     }
-    val bw = minOf(w * 0.86f, 560f)
+    val bw = minOf(w * 0.86f, 210.dp.toPx())
     val bx = w / 2 - bw / 2
     val by = h * 0.985f
     drawRect(Color(0xFF3A1C14), topLeft = Offset(bx, by - h * 0.20f), size = Size(bw, h * 0.20f))
@@ -910,8 +910,8 @@ private fun DrawScope.drawHowlBackdrop(t: Float) {
         0.92f to Color(0xFF5E8A6B)))
     // The walking castle, small in the distance, legs stepping.
     val cx = ((t * 0.006f) % 1.35f - 0.17f) * w
-    val cy = h * 0.80f + sin(t * 1.1f) * 4f
-    val s = minOf(w, h) * 0.30f
+    val cy = h * 0.84f + sin(t * 1.1f) * 4f
+    val s = minOf(w, h) * 0.23f
     for (i in 0 until 4) {
         val lx = cx + (i - 1.5f) * s * 0.30f
         val step = sin(t * 3.4f + i * 1.7f)
@@ -982,7 +982,7 @@ private fun DrawScope.drawKikiBackdrop(t: Float) {
     gGlow(Offset(w * 0.16f, h * 0.15f), m * 0.30f, Color(0xFFFFD9A0), 0.5f)
     drawCircle(Color(0xFFFFF0C0), m * 0.065f, Offset(w * 0.16f, h * 0.15f))
     drawGCloudLayer(t, 731, 6, 0.05f, 40f, Color.White, 0.8f, 0.005f)
-    drawRect(Color(0xFF5AA9C8), topLeft = Offset(0f, h * 0.52f), size = Size(w, h * 0.20f))
+    drawRect(Color(0xFF5AA9C8).copy(alpha = 0.55f), topLeft = Offset(0f, h * 0.52f), size = Size(w, h * 0.20f))
     for (i in 0 until 40) {
         val tw = 0.3f + 0.7f * abs(sin(t * 2f + hash01(i, 732) * 16f))
         val x = ((hash01(i, 733) + t * 0.008f) % 1.05f - 0.02f) * w
@@ -1063,7 +1063,7 @@ private fun DrawScope.drawKikiBackdrop(t: Float) {
 
 private fun DrawScope.drawPonyoBackdrop(t: Float) {
     val w = size.width; val h = size.height
-    gGrad(listOf(0f to Color(0xFF3D9FD8), 0.4f to Color(0xFF1773AD),
+    gGrad(listOf(0f to Color(0xFF2E86C4), 0.4f to Color(0xFF1773AD),
         0.75f to Color(0xFF0F5F96), 1f to Color(0xFF0A4D80)))
     drawGRays(t, Color(0xFFBFEFFF), 0.10f)
     gGlow(Offset(w * 0.5f, h * 0.06f), minOf(w, h) * 0.42f, Color(0xFFD8F4FF), 0.35f)
@@ -1187,9 +1187,9 @@ private fun DrawScope.drawMononokeBackdrop(t: Float) {
     gGrad(listOf(0f to Color(0xFFEEF4E4), 0.5f to Color(0xFFDCE8D8), 1f to Color(0xFFBCD0B4)))
     drawGRays(t, Color(0xFFFFF2C8), 0.16f + 0.06f * sin(t * 0.5f))
     val layers = listOf(
-        Triple(0.10f, Color(0xFF9FBF9F).copy(alpha = 0.45f), 0.002f),
-        Triple(0.20f, Color(0xFF7CA37E).copy(alpha = 0.60f), 0.004f),
-        Triple(0.30f, Color(0xFF5C8C68).copy(alpha = 0.78f), 0.007f))
+        Triple(0.06f, Color(0xFF9FBF9F).copy(alpha = 0.35f), 0.002f),
+        Triple(0.10f, Color(0xFF7CA37E).copy(alpha = 0.45f), 0.004f),
+        Triple(0.15f, Color(0xFF5C8C68).copy(alpha = 0.55f), 0.007f))
     layers.forEachIndexed { k, (wdFrac, color, speed) ->
         for (i in 0 until 6) {
             val x = ((hash01(i, 761 + k) + t * speed) % 1.16f - 0.08f) * w
@@ -1343,8 +1343,8 @@ private fun DrawScope.drawArriettyBackdrop(t: Float) {
 
 private fun DrawScope.drawWhisperBackdrop(t: Float) {
     val w = size.width; val h = size.height
-    gGrad(listOf(0f to Color(0xFF8A5A7A), 0.42f to Color(0xFFC96F4A),
-        0.72f to Color(0xFFE8A84C), 1f to Color(0xFF4F3520)))
+    gGrad(listOf(0f to Color(0xFF7A4A6A), 0.42f to Color(0xFFA85438),
+        0.72f to Color(0xFFC47A34), 1f to Color(0xFF4F3520)))
     drawGStars(t, 26, 791, 0.24f, Color(0xFFFFE3C8))
     gGlow(Offset(w * 0.74f, h * 0.60f), minOf(w, h) * 0.36f, Color(0xFFFFCA7A), 0.55f)
     drawCircle(Color(0xFFFFE3A3), minOf(w, h) * 0.075f, Offset(w * 0.74f, h * 0.60f))
@@ -1739,75 +1739,81 @@ fun DrawScope.drawGhibliBar(kind: GhibliKind, t: Float, progress: Float) {
 
 // ---------- themed seek bar ----------
 
+/**
+ * Themed seek scene between [x0] and [x1] around centre line [cy].
+ * [unit] is the motif scale unit — one dp in px, see
+ * [GhibliGeometry.seekUnitPx]. It is NOT a coordinate: passing the
+ * playhead X here (the v4.2 bug) scales every motif by hundreds.
+ */
 fun DrawScope.drawGhibliSeek(kind: GhibliKind, t: Float, progress: Float,
-                             x0: Float, x1: Float, cy: Float, px: Float) {
+                             x0: Float, x1: Float, cy: Float, unit: Float) {
     val p = progress.coerceIn(0f, 1f)
     val hx = x0 + (x1 - x0) * p
     when (kind) {
         GhibliKind.TOTORO -> {
             val branch = Path().apply {
-                moveTo(x0, cy + px * 2)
-                quadraticBezierTo((x0 + x1) / 2, cy + px * 6, x1, cy + px * 2)
+                moveTo(x0, cy + unit * 2)
+                quadraticBezierTo((x0 + x1) / 2, cy + unit * 6, x1, cy + unit * 2)
             }
             drawPath(branch, Color(0xFF5C4230),
-                style = Stroke(width = px * 4.5f, cap = StrokeCap.Round))
+                style = Stroke(width = unit * 4.5f, cap = StrokeCap.Round))
             for (i in 0 until 7) {
                 val lx = x0 + (x1 - x0) * (i + 0.5f) / 7f
-                drawGLeaf(Offset(lx, cy + px * 6), px * 6, 128f,
+                drawGLeaf(Offset(lx, cy + unit * 6), unit * 6, 128f,
                     Color(0xFF3E7D4E), 0.8f)
             }
-            drawLine(Color(0xFF9ED67E), Offset(x0, cy + px * 2),
-                Offset(hx, cy + px * 2 + sin(p * PI.toFloat()) * px * 2),
-                strokeWidth = px * 2.4f, cap = StrokeCap.Round)
-            val walk = abs(sin(t * 4.4f)) * px * 3
-            drawSoot(Offset(hx, cy - px * 6 - walk), px * 8, t, 3)
-            drawGLeaf(Offset(x1, cy - px * 4), px * 6, -20f,
+            drawLine(Color(0xFF9ED67E), Offset(x0, cy + unit * 2),
+                Offset(hx, cy + unit * 2 + sin(p * PI.toFloat()) * unit * 2),
+                strokeWidth = unit * 2.4f, cap = StrokeCap.Round)
+            val walk = abs(sin(t * 4.4f)) * unit * 3
+            drawSoot(Offset(hx, cy - unit * 6 - walk), unit * 8, t, 3)
+            drawGLeaf(Offset(x1, cy - unit * 4), unit * 6, -20f,
                 Color(0xFFE8C872), 0.95f)
         }
         GhibliKind.BATHHOUSE -> {
-            val sag = px * 8
+            val sag = unit * 8
             val wire = Path().apply {
-                moveTo(x0, cy - px * 8)
-                quadraticBezierTo((x0 + x1) / 2, cy - px * 8 + sag * 2, x1, cy - px * 8)
+                moveTo(x0, cy - unit * 8)
+                quadraticBezierTo((x0 + x1) / 2, cy - unit * 8 + sag * 2, x1, cy - unit * 8)
             }
             drawPath(wire, Color(0xFF3A2418).copy(alpha = 0.75f),
-                style = Stroke(width = px * 1.6f, cap = StrokeCap.Round))
+                style = Stroke(width = unit * 1.6f, cap = StrokeCap.Round))
             val n = 9
                         for (i in 0 until n) {
                 val f = (i + 0.5f) / n
                 val lx = x0 + (x1 - x0) * f
-                val ly = GhibliGeometry.lanternStringY(f, cy - px * 8, sag)
-                drawLantern(Offset(lx, ly + px * 8), px * 7.5f,
+                val ly = GhibliGeometry.lanternStringY(f, cy - unit * 8, sag)
+                drawLantern(Offset(lx, ly + unit * 8), unit * 7.5f,
                     if (GhibliGeometry.isLit(i, n, p)) 1f else 0.18f, t, i)
             }
-            drawSparkle(Offset(hx, cy + px * 6), px * 6, Color(0xFFFFD9A0))
+            drawSparkle(Offset(hx, cy + unit * 6), unit * 6, Color(0xFFFFD9A0))
         }
         GhibliKind.HOWL -> {
-            drawLine(Color(0xFF8A92C8).copy(alpha = 0.55f), Offset(x0, cy + px * 4),
-                Offset(x1, cy + px * 4), strokeWidth = px * 3, cap = StrokeCap.Round)
+            drawLine(Color(0xFF8A92C8).copy(alpha = 0.55f), Offset(x0, cy + unit * 4),
+                Offset(x1, cy + unit * 4), strokeWidth = unit * 3, cap = StrokeCap.Round)
             drawLine(
                 Brush.horizontalGradient(listOf(Color(0xFF5A6FD0), Color(0xFFE88BB0)),
                     startX = x0, endX = maxOf(hx, x0 + 1f)),
-                Offset(x0, cy + px * 4), Offset(hx, cy + px * 4),
-                strokeWidth = px * 4, cap = StrokeCap.Round)
+                Offset(x0, cy + unit * 4), Offset(hx, cy + unit * 4),
+                strokeWidth = unit * 4, cap = StrokeCap.Round)
             val n = 8
                         for (i in 0 until n) {
                 val fx = x0 + (x1 - x0) * (i + 0.5f) / n
                 val on = GhibliGeometry.isLit(i, n, p)
-                val flame = px * (if (on) 7f + sin(t * 5f + i * 2.3f) * 1.6f else 3.6f)
+                val flame = unit * (if (on) 7f + sin(t * 5f + i * 2.3f) * 1.6f else 3.6f)
                 val path = Path().apply {
                     moveTo(fx, cy - flame)
-                    quadraticBezierTo(fx + px * 4.5f, cy + px * 1, fx, cy + px * 4)
-                    quadraticBezierTo(fx - px * 4.5f, cy + px * 1, fx, cy - flame)
+                    quadraticBezierTo(fx + unit * 4.5f, cy + unit * 1, fx, cy + unit * 4)
+                    quadraticBezierTo(fx - unit * 4.5f, cy + unit * 1, fx, cy - flame)
                     close()
                 }
                 drawPath(path, (if (on) Color(0xFFFF9A4C) else Color(0xFFB9C4DE))
                     .copy(alpha = if (on) 0.95f else 0.55f))
-                if (on) drawCircle(Color(0xFFFFE3A3), px * 2.6f,
-                    Offset(fx, cy + px * 1.5f))
+                if (on) drawCircle(Color(0xFFFFE3A3), unit * 2.6f,
+                    Offset(fx, cy + unit * 1.5f))
             }
-            rotate(t * 60f, Offset(hx, cy - px * 8)) {
-                drawSparkle(Offset(hx, cy - px * 8), px * 8, Color(0xFFFFD9A0))
+            rotate(t * 60f, Offset(hx, cy - unit * 8)) {
+                drawSparkle(Offset(hx, cy - unit * 8), unit * 8, Color(0xFFFFD9A0))
             }
         }
         GhibliKind.KIKI -> {
@@ -1815,79 +1821,79 @@ fun DrawScope.drawGhibliSeek(kind: GhibliKind, t: Float, progress: Float,
                 var x = x0
                 while (x <= x1) {
                     val f = (x - x0) / (x1 - x0)
-                    val y = GhibliGeometry.routeY(f, cy, px * 7)
+                    val y = GhibliGeometry.routeY(f, cy, unit * 7)
                     if (x == x0) moveTo(x, y) else lineTo(x, y)
-                    x += px * 6
+                    x += unit * 6
                 }
             }
             drawPath(route, Color(0xFFC93B3B).copy(alpha = 0.45f),
-                style = Stroke(width = px * 2.6f, cap = StrokeCap.Round,
+                style = Stroke(width = unit * 2.6f, cap = StrokeCap.Round,
                     pathEffect = androidx.compose.ui.graphics.PathEffect
-                        .dashPathEffect(floatArrayOf(px * 7, px * 7), -t * px * 22)))
-            val hy = GhibliGeometry.routeY(p, cy, px * 7)
+                        .dashPathEffect(floatArrayOf(unit * 7, unit * 7), -t * unit * 22)))
+            val hy = GhibliGeometry.routeY(p, cy, unit * 7)
             for (k in 1..4) {
                 val bf = maxOf(0f, p - k * 0.035f)
                 drawSparkle(Offset(x0 + (x1 - x0) * bf,
-                    GhibliGeometry.routeY(bf, cy, px * 7) + sin(t * 3f + k) * px * 3),
-                    px * (5.5f - k), Color(0xFFE88BB0).copy(alpha = 0.6f - k * 0.11f))
+                    GhibliGeometry.routeY(bf, cy, unit * 7) + sin(t * 3f + k) * unit * 3),
+                    unit * (5.5f - k), Color(0xFFE88BB0).copy(alpha = 0.6f - k * 0.11f))
             }
-            drawGParcel(Offset(hx, hy), px * 8, sin(t * 2.4f) * 7f)
-            drawGBow(Offset(hx - px * 7, hy - px * 10), px * 5.5f, Color(0xFFC93B3B))
-            drawSparkle(Offset(x1, GhibliGeometry.routeY(1f, cy, px * 7)),
-                px * 6, Color(0xFFF2A93B))
+            drawGParcel(Offset(hx, hy), unit * 8, sin(t * 2.4f) * 7f)
+            drawGBow(Offset(hx - unit * 7, hy - unit * 10), unit * 5.5f, Color(0xFFC93B3B))
+            drawSparkle(Offset(x1, GhibliGeometry.routeY(1f, cy, unit * 7)),
+                unit * 6, Color(0xFFF2A93B))
         }
         GhibliKind.PONYO -> {
             val band = Path().apply {
-                moveTo(x0, cy + px * 12)
+                moveTo(x0, cy + unit * 12)
                 var x = x0
                 while (x <= x1) {
                     val f = (x - x0) / (x1 - x0)
-                    lineTo(x, GhibliGeometry.crestY(f, cy, px * 8, t, true))
-                    x += px * 6
+                    lineTo(x, GhibliGeometry.crestY(f, cy, unit * 8, t, true))
+                    x += unit * 6
                 }
-                lineTo(x1, cy + px * 12)
+                lineTo(x1, cy + unit * 12)
                 close()
             }
             drawPath(band, Brush.verticalGradient(
                 listOf(Color(0xFF3D9FD8), Color(0xFF0F5F96)),
-                startY = cy - px * 10, endY = cy + px * 12))
+                startY = cy - unit * 10, endY = cy + unit * 12))
             val crest = Path().apply {
                 var x = x0
                 while (x <= hx) {
                     val f = (x - x0) / (x1 - x0)
-                    val y = GhibliGeometry.crestY(f, cy, px * 8, t, true)
+                    val y = GhibliGeometry.crestY(f, cy, unit * 8, t, true)
                     if (x == x0) moveTo(x, y) else lineTo(x, y)
-                    x += px * 6
+                    x += unit * 6
                 }
             }
             drawPath(crest, Color(0xFFEAF7FF),
-                style = Stroke(width = px * 3.4f, cap = StrokeCap.Round))
+                style = Stroke(width = unit * 3.4f, cap = StrokeCap.Round))
             for (i in 0 until 6) {
                 val f = hash01(i, 899) * p
                 drawBubble(Offset(x0 + (x1 - x0) * f,
-                    cy + px * 3 + sin(t * 2f + i * 2.4f) * px * 3),
-                    px * (2.5f + hash01(i, 900) * 3f), alpha = 0.85f)
+                    cy + unit * 3 + sin(t * 2f + i * 2.4f) * unit * 3),
+                    unit * (2.5f + hash01(i, 900) * 3f), alpha = 0.85f)
             }
-            val hy = GhibliGeometry.crestY(p, cy, px * 8, t, true)
-            drawGFish(Offset(hx, hy + px * 7), px * 15, 1f,
+            val hy = GhibliGeometry.crestY(p, cy, unit * 8, t, true)
+            drawGFish(Offset(hx, hy + unit * 7), unit * 15, 1f,
                 Color(0xFFFF9A6B), Color(0xFF2E6F9E), t, 2)
-            drawDroplet(Offset(hx, hy - px * 6), px * 7, alpha = 0.97f)
+            drawDroplet(Offset(hx, hy - unit * 6), unit * 7, alpha = 0.97f)
         }
         GhibliKind.LAPUTA -> {
-            drawLine(Color(0xFF64D8CB).copy(alpha = 0.4f), Offset(x0, cy + px * 3),
-                Offset(x1, cy + px * 3), strokeWidth = px * 3, cap = StrokeCap.Round)
+            drawLine(Color(0xFF64D8CB).copy(alpha = 0.4f), Offset(x0, cy + unit * 3),
+                Offset(x1, cy + unit * 3), strokeWidth = unit * 3, cap = StrokeCap.Round)
             drawLine(
                 Brush.horizontalGradient(listOf(Color(0xFF64D8CB), Color(0xFFF2D98C)),
                     startX = x0, endX = maxOf(hx, x0 + 1f)),
-                Offset(x0, cy + px * 3), Offset(hx, cy + px * 3),
-                strokeWidth = px * 3.6f, cap = StrokeCap.Round)
+                Offset(x0, cy + unit * 3), Offset(hx, cy + unit * 3),
+                strokeWidth = unit * 3.6f, cap = StrokeCap.Round)
             val n = 9
                         for (i in 0 until n) {
                 val fx = x0 + (x1 - x0) * (i + 0.5f) / n
                 val on = GhibliGeometry.isLit(i, n, p)
-                val s = px * if (on) 8f else 5.5f
-                val fy = cy - px * 6 + sin(t * 1.6f + i * 1.4f) * px * 2.4f
-                if (on) gGlow(Offset(fx, fy), px * 16, Color(0xFF64D8CB), 0.35f)
+                val s = unit * if (on) 8f else 5.5f
+                val fy = cy - unit * 6 + sin(t * 1.6f + i * 1.4f) * unit * 2.4f
+                if (on) gGlow(Offset(fx, fy), unit * 16, Color(0xFF64D8CB), 0.35f)
                 rotate(sin(t * 1.8f + i * 2.1f) * 24f, Offset(fx, fy)) {
                     val shard = Path().apply {
                         moveTo(fx, fy - s); lineTo(fx + s * 0.42f, fy)
@@ -1897,74 +1903,74 @@ fun DrawScope.drawGhibliSeek(kind: GhibliKind, t: Float, progress: Float,
                         .copy(alpha = if (on) 0.95f else 0.5f))
                 }
             }
-            rotate(t * 50f, Offset(hx, cy - px * 11)) {
-                drawSparkle(Offset(hx, cy - px * 11), px * 8, Color(0xFFF2D98C))
+            rotate(t * 50f, Offset(hx, cy - unit * 11)) {
+                drawSparkle(Offset(hx, cy - unit * 11), unit * 8, Color(0xFFF2D98C))
             }
         }
         GhibliKind.MONONOKE -> {
             drawRoundRect(Color(0xFF6B5236),
-                topLeft = Offset(x0 - px * 4, cy + px * 3),
-                size = Size(x1 - x0 + px * 8, px * 9),
-                cornerRadius = CornerRadius(px * 4.5f))
+                topLeft = Offset(x0 - unit * 4, cy + unit * 3),
+                size = Size(x1 - x0 + unit * 8, unit * 9),
+                cornerRadius = CornerRadius(unit * 4.5f))
             drawRoundRect(Color(0xFF5C8C4E).copy(alpha = 0.8f),
-                topLeft = Offset(x0 - px * 4, cy + px * 1),
-                size = Size(x1 - x0 + px * 8, px * 5),
-                cornerRadius = CornerRadius(px * 2.5f))
+                topLeft = Offset(x0 - unit * 4, cy + unit * 1),
+                size = Size(x1 - x0 + unit * 8, unit * 5),
+                cornerRadius = CornerRadius(unit * 2.5f))
             val n = 7
                         for (i in 0 until n) {
                 val fx = x0 + (x1 - x0) * (i + 0.5f) / n
-                drawKodama(Offset(fx, cy - px * 2), px * 9, t, i,
+                drawKodama(Offset(fx, cy - unit * 2), unit * 9, t, i,
                     GhibliGeometry.isLit(i, n, p))
             }
-            drawSparkle(Offset(hx, cy - px * 13), px * 6, Color(0xFFEFF7D8))
+            drawSparkle(Offset(hx, cy - unit * 13), unit * 6, Color(0xFFEFF7D8))
         }
         GhibliKind.ARRIETTY -> {
             val vine = Path().apply {
                 var x = x0
                 while (x <= x1) {
                     val f = (x - x0) / (x1 - x0)
-                    val y = cy + px * 8 + sin(f * PI.toFloat() * 4f + t * 0.8f) * px * 2.4f
+                    val y = cy + unit * 8 + sin(f * PI.toFloat() * 4f + t * 0.8f) * unit * 2.4f
                     if (x == x0) moveTo(x, y) else lineTo(x, y)
-                    x += px * 6
+                    x += unit * 6
                 }
             }
             drawPath(vine, Color(0xFF5C8A3E),
-                style = Stroke(width = px * 2.8f, cap = StrokeCap.Round))
+                style = Stroke(width = unit * 2.8f, cap = StrokeCap.Round))
             val n = 7
                         val petalCols = listOf(Color(0xFFF2A8C4), Color(0xFFF7DF6B),
                 Color.White, Color(0xFFC3B2F5))
             for (i in 0 until n) {
                 val fx = x0 + (x1 - x0) * (i + 0.5f) / n
-                drawGFlower(Offset(fx, cy - px * 3), px * 8.5f,
+                drawGFlower(Offset(fx, cy - unit * 3), unit * 8.5f,
                     petalCols[i % 4], Color(0xFFF2A93B),
                     GhibliGeometry.bloomOpen(i, n, p), t, i)
             }
-            drawSparkle(Offset(hx, cy - px * 12), px * 6, Color(0xFFF2A8C4))
+            drawSparkle(Offset(hx, cy - unit * 12), unit * 6, Color(0xFFF2A8C4))
         }
         GhibliKind.WHISPER -> {
             for (k in 0 until 5) {
-                val y = cy - px * 7 + k * px * 3.6f
+                val y = cy - unit * 7 + k * unit * 3.6f
                 drawLine(Color(0xFFFFE3A3).copy(alpha = if (k == 2) 0.75f else 0.4f),
                     Offset(x0, y), Offset(x1, y),
-                    strokeWidth = px * 1.5f, cap = StrokeCap.Round)
+                    strokeWidth = unit * 1.5f, cap = StrokeCap.Round)
             }
             val n = 9
             for (i in 0 until n) {
                 val f = (i + 0.5f) / n
                 val fx = x0 + (x1 - x0) * f
                 val line = GhibliGeometry.noteLine(i)
-                val ny = cy - px * 7 + line * px * 3.6f
+                val ny = cy - unit * 7 + line * unit * 3.6f
                 val on = f <= p
                 if (on) {
-                    drawGNote(Offset(fx, ny), px * 6.5f, Color(0xFFFFE3A3), 1f, -6f)
+                    drawGNote(Offset(fx, ny), unit * 6.5f, Color(0xFFFFE3A3), 1f, -6f)
                 } else {
-                    drawCircle(Color(0xFFFFE3A3).copy(alpha = 0.30f), px * 2.6f,
+                    drawCircle(Color(0xFFFFE3A3).copy(alpha = 0.30f), unit * 2.6f,
                         Offset(fx, ny))
                 }
             }
-            val bob = sin(t * 2.2f) * px * 2
-            gGlow(Offset(hx, cy - px * 3 + bob), px * 17, Color(0xFFE8A84C), 0.45f)
-            drawGNote(Offset(hx, cy - px * 3 + bob), px * 9,
+            val bob = sin(t * 2.2f) * unit * 2
+            gGlow(Offset(hx, cy - unit * 3 + bob), unit * 17, Color(0xFFE8A84C), 0.45f)
+            drawGNote(Offset(hx, cy - unit * 3 + bob), unit * 9,
                 Color(0xFFFFF0D2), 1f, sin(t * 1.8f) * 10f)
         }
         GhibliKind.WIND -> {
@@ -1972,26 +1978,26 @@ fun DrawScope.drawGhibliSeek(kind: GhibliKind, t: Float, progress: Float,
                 var x = x0
                 while (x <= x1) {
                     val f = (x - x0) / (x1 - x0)
-                    val y = GhibliGeometry.routeY(f, cy, px * 8)
+                    val y = GhibliGeometry.routeY(f, cy, unit * 8)
                     if (x == x0) moveTo(x, y) else lineTo(x, y)
-                    x += px * 6
+                    x += unit * 6
                 }
             }
             drawPath(trail, Color(0xFF9A621F).copy(alpha = 0.4f),
-                style = Stroke(width = px * 2.8f, cap = StrokeCap.Round,
+                style = Stroke(width = unit * 2.8f, cap = StrokeCap.Round,
                     pathEffect = androidx.compose.ui.graphics.PathEffect
-                        .dashPathEffect(floatArrayOf(px * 8, px * 8), -t * px * 26)))
+                        .dashPathEffect(floatArrayOf(unit * 8, unit * 8), -t * unit * 26)))
             for (k in 1..6) {
                 val bf = maxOf(0f, p - k * 0.03f)
                 drawCircle(Color.White.copy(alpha = 0.5f * (1f - k / 7f)),
-                    px * (2.4f + k * 0.8f),
-                    Offset(x0 + (x1 - x0) * bf, GhibliGeometry.routeY(bf, cy, px * 8)))
+                    unit * (2.4f + k * 0.8f),
+                    Offset(x0 + (x1 - x0) * bf, GhibliGeometry.routeY(bf, cy, unit * 8)))
             }
-            val hy = GhibliGeometry.routeY(p, cy, px * 8)
+            val hy = GhibliGeometry.routeY(p, cy, unit * 8)
             val slope = cos(p * PI.toFloat() * 2f) * -0.9f
-            drawGPlane(Offset(hx, hy), px * 13, slope * 26f, t, true)
-            drawSparkle(Offset(x1, GhibliGeometry.routeY(1f, cy, px * 8)),
-                px * 6, Color(0xFFF2A93B))
+            drawGPlane(Offset(hx, hy), unit * 13, slope * 26f, t, true)
+            drawSparkle(Offset(x1, GhibliGeometry.routeY(1f, cy, unit * 8)),
+                unit * 6, Color(0xFFF2A93B))
         }
     }
 }
@@ -2028,8 +2034,11 @@ fun GhibliArt(kind: GhibliKind, artUrl: String?, song: Song?,
     val shape = if (circular) CircleShape else RoundedCornerShape(22.dp)
     val (borderColor, borderDp) = ghibliArtBorder(kind)
     Box(Modifier.width(340.dp).height(384.dp)) {
+        // Clip both scene layers to the art box: Compose canvases do
+        // not clip by default, and no decoration may spill over the
+        // title/seek/transport below (the v4.2 covering bug class).
         Canvas(Modifier.width(340.dp).height(384.dp)) {
-            drawGhibliArtBehind(kind, time.value, isPlaying)
+            clipRect { drawGhibliArtBehind(kind, time.value, isPlaying) }
         }
         CoverImage(
             url = artUrl,
@@ -2043,7 +2052,7 @@ fun GhibliArt(kind: GhibliKind, artUrl: String?, song: Song?,
             decodePx = 720
         )
         Canvas(Modifier.width(340.dp).height(384.dp)) {
-            drawGhibliArtFront(kind, time.value, progress, isPlaying)
+            clipRect { drawGhibliArtFront(kind, time.value, progress, isPlaying) }
         }
     }
 }

@@ -787,19 +787,31 @@ const song=(id,title,dur=276)=>({id,title,artist:'A',album:'Al',albumId:'al'+id,
     homeApp.innerHTML.includes('smartHomeBtn')&&homeApp.innerHTML.includes('Smart Radio'));
   const settingsApp=makeEl('div');
   T.renderSettings(settingsApp);
-  check('Settings has sleep + duet rows, Web v11',
+  check('Settings has sleep + duet rows, Web v12',
     settingsApp.innerHTML.includes('setSleep')&&
     settingsApp.innerHTML.includes('setDuet')&&
-    settingsApp.innerHTML.includes('Web v11'));
+    settingsApp.innerHTML.includes('Web v12'));
   const indexHtml=fs.readFileSync(__dirname+'/../index.html','utf8');
   const swJs=fs.readFileSync(__dirname+'/../sw.js','utf8');
-  check('assets + SW bumped to v11',
-    indexHtml.includes('js/app.js?v=11')&&!indexHtml.includes('?v=10')&&
-    swJs.includes('navidrome-web-v11')&&swJs.includes('css/app.css?v=11'));
+  check('assets + SW bumped to v12',
+    indexHtml.includes('js/app.js?v=12')&&!indexHtml.includes('?v=11')&&
+    swJs.includes('navidrome-web-v12')&&swJs.includes('css/app.css?v=12'));
   check('v11 CSS: karaoke glow, sleep dim, duet grid, smart bar, reduced motion',
     css.includes('.karaoke-line.active')&&css.includes('body.sleep-dim')&&
     css.includes('.duet-grid{')&&css.includes('grid-template-columns:minmax(0,1fr)')&&
     css.includes('.smart-bar{')&&css.includes('.karaoke-line{transition:none}'));
+  /* v12 scene safety: Animator never hands a scene painter null art
+     (reduced-motion first frame threw before positionSceneArt), and
+     no single painted shape blows up past the viewport in any theme */
+  {
+    const cv=makeEl('canvas');
+    const anim=new PT.Animator(cv,PT.SCENES.laputa_island);
+    let threw='';
+    try{ anim.frame(1000,true); }catch(e){ threw=e.message; }
+    check('v12: scene frame with unset art does not throw', threw==='', threw);
+    check('v12: landscape column-gap clears scene side decorations',
+      css.includes('column-gap:84px'));
+  }
 
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed?1:0);

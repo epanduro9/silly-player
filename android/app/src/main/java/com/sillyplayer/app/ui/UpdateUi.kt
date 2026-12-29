@@ -141,7 +141,32 @@ fun UpdateDialog(vm: AppViewModel) {
                 containerColor = p.surface
             )
         }
-        is UpdateState.UpToDate, is UpdateState.Idle -> {
+        is UpdateState.Idle -> {
+            // Idle means no check has reported yet — never claim
+            // up-to-date from it (Dec 29 false "up to date").
+            AlertDialog(
+                onDismissRequest = { updater.closeDialog() },
+                title = { Text("Check for updates", color = p.text) },
+                text = {
+                    Text(
+                        "You're on Navidrome Player ${updater.currentDisplayVersion}. Tap Check to ask your homelab for the newest version.",
+                        color = p.text, fontSize = 14.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { updater.checkManual() }) {
+                        Text("Check", color = p.accent)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { updater.closeDialog() }) {
+                        Text("Close", color = p.muted)
+                    }
+                },
+                containerColor = p.surface
+            )
+        }
+        is UpdateState.UpToDate -> {
             AlertDialog(
                 onDismissRequest = { updater.closeDialog() },
                 title = { Text("You're up to date", color = p.text) },

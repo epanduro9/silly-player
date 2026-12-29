@@ -2,9 +2,9 @@
    Bump CACHE + the ?v= asset strings in index.html on every deploy;
    the page shows an "Update available — Refresh" banner when a new
    worker installs (web equivalent of Android's in-app updater). */
-var CACHE = 'navidrome-web-v11';
-var SHELL = ['./', 'index.html', 'css/app.css?v=11', 'css/listen.css?v=11', 'js/config.js?v=11', 'js/md5.js?v=11',
-  'js/themes.js?v=11', 'js/listen-sync.js?v=11', 'js/app.js?v=11',
+var CACHE = 'navidrome-web-v12';
+var SHELL = ['./', 'index.html', 'css/app.css?v=12', 'css/listen.css?v=12', 'js/config.js?v=12', 'js/md5.js?v=12',
+  'js/themes.js?v=12', 'js/listen-sync.js?v=12', 'js/app.js?v=12',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(SHELL); })
