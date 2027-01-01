@@ -60,8 +60,8 @@ object GhibliGeometry {
     /** Wind Rises backdrop flight path (wide looping ellipse). */
     fun flightPos(u: Float, w: Float, h: Float): Pair<Float, Float> {
         val a = u * 2f * PI.toFloat()
-        return (w * (0.5f + 0.40f * sin(a))) to
-            (h * (0.30f + 0.13f * sin(a * 2f + 1.2f)))
+        return (w * (0.5f + 0.38f * sin(a))) to
+            (h * (0.30f + 0.085f * sin(a * 2f + 1.2f)))
     }
 
     /** Heading (radians) along the flight path at [u]. */

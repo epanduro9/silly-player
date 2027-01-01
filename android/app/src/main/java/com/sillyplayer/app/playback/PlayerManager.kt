@@ -183,6 +183,53 @@ class PlayerManager(
             _state.value.queue.getOrNull(player.currentMediaItemIndex)?.isRadio == true
 
     /**
+     * Next distinct track index, respecting shuffle order but ignoring
+     * repeat-one. ExoPlayer's seekToNextMediaItem()/hasNextMediaItem()
+     * under REPEAT_MODE_ONE point at the CURRENT track, so a manual
+     * Next tap (or the error-recovery skip) restarted the same song —
+     * with repeat-one left on, there was no way to skip out of it.
+     * [wrap] allows wrapping past the queue end (manual Next with any
+     * repeat on; error skip only with repeat-all). -1 = nowhere to go.
+     */
+    private fun distinctNextIndex(wrap: Boolean = false): Int {
+        if (!playerCreated || player.mediaItemCount < 2) return -1
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return -1
+        val next = timeline.getNextWindowIndex(
+            player.currentMediaItemIndex,
+            if (wrap) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF,
+            player.shuffleModeEnabled
+        )
+        return if (next == C.INDEX_UNSET ||
+            next == player.currentMediaItemIndex
+        ) -1 else next
+    }
+
+    private fun distinctPreviousIndex(wrap: Boolean = false): Int {
+        if (!playerCreated || player.mediaItemCount < 2) return -1
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return -1
+        val prev = timeline.getPreviousWindowIndex(
+            player.currentMediaItemIndex,
+            if (wrap) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF,
+            player.shuffleModeEnabled
+        )
+        return if (prev == C.INDEX_UNSET ||
+            prev == player.currentMediaItemIndex
+        ) -1 else prev
+    }
+
+    /** New queue picked (phone or car): repeat-one does not carry over. */
+    fun clearRepeatOneForNewQueue() {
+        if (!playerCreated) return
+        val next = PlaybackRecovery.repeatForNewQueue(player.repeatMode)
+        if (next != player.repeatMode) {
+            player.repeatMode = next
+            _state.update { it.copy(repeat = next) }
+        }
+    }
+
+    /**
      * v3.4: when connectivity returns mid-backoff, retry immediately
      * instead of sleeping out the ladder. Registered once, lazily, on
      * first playback; the callback only acts while a retry is pending.
@@ -789,6 +836,24 @@ class PlayerManager(
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        // Listen Together guest: the host owns advancement.
+                        // With session shuffle or repeat-one, this phone's
+                        // natural next track is NOT the host's (shuffle
+                        // order is the host's; repeat-one loops there) —
+                        // pause and let the host's broadcast (debounced
+                        // ~300 ms) land us on the right track instead of
+                        // playing the wrong song until the heartbeat.
+                        // Suppress sync events so this pause never
+                        // broadcasts as a guest action.
+                        if (isGuestLocked &&
+                            reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                            (_state.value.shuffle ||
+                                _state.value.repeat == Player.REPEAT_MODE_ONE)
+                        ) {
+                            suppressSyncEventsUntilMs =
+                                System.currentTimeMillis() + 1500
+                            pause()
+                        }
                         // v4.1 sleep "end of track": a natural (AUTO)
                         // advance away from the armed track is the
                         // deadline — pause the next track before it
@@ -932,16 +997,42 @@ class PlayerManager(
                                 ioRetryCount = 0
                             }
                             consecutiveIoFailures++
+                            // Distinct next track, ignoring repeat-one:
+                            // hasNextMediaItem()/seekToNextMediaItem()
+                            // under REPEAT_MODE_ONE point at THIS track,
+                            // so the old skip replayed the failing song.
+                            val distinctNext = distinctNextIndex()
                             val action = PlaybackRecovery.ioErrorAction(
                                 retriesUsed = ioRetryCount,
                                 consecutiveFailures = consecutiveIoFailures,
-                                hasNextTrack = hasNextMediaItem(),
+                                hasNextTrack = distinctNext >= 0,
                                 playIntent = playWhenReady
                             )
                             when (action) {
                                 is PlaybackRecovery.Action.Retry -> {
+                                    // Error in the last seconds: retrying
+                                    // would replay the tail repeatedly.
+                                    // Advance instead (or give up at the
+                                    // queue end).
+                                    val resumePos = PlaybackRecovery.errorResumeMs(
+                                        currentPosition, currentDurationMs()
+                                    )
+                                    if (resumePos < 0) {
+                                        if (distinctNext >= 0 && playWhenReady) {
+                                            Log.w(
+                                                TAG,
+                                                "PLAY-004 IO error at track end, " +
+                                                    "advancing instead of retrying tail"
+                                            )
+                                            resetIoRetries()
+                                            seekTo(distinctNext, 0)
+                                            prepare()
+                                            play()
+                                            return
+                                        }
+                                        // fall through to PLAY-004 below
+                                    } else {
                                     ioRetryCount++
-                                    val resumePos = currentPosition
                                     Log.w(
                                         TAG,
                                         "PLAY-004 IO error, retry $ioRetryCount/" +
@@ -970,6 +1061,7 @@ class PlayerManager(
                                         }
                                     }
                                     return
+                                    }
                                 }
                                 PlaybackRecovery.Action.SkipToNext -> {
                                     // Ladder exhausted on this track but the
@@ -994,7 +1086,7 @@ class PlayerManager(
                                     acquireRecoveryLocks()
                                     ensureNetworkCallback()
                                     resetIoRetries()
-                                    seekToNextMediaItem()
+                                    if (distinctNext >= 0) seekTo(distinctNext, 0)
                                     prepare()
                                     play()
                                     return
@@ -1209,7 +1301,7 @@ class PlayerManager(
                         .setTitle(song.displayTitle)
                         .setArtist(song.displayArtist)
                         .setAlbumTitle("Free Radio • LIVE")
-                        .setArtworkUri(song.radioArt?.let { Uri.parse(it) })
+                    .setArtwork(song.radioArt, song.displayTitle)
                         .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                         .setGenre(song.genre)
                         .setIsBrowsable(false)
@@ -1218,11 +1310,19 @@ class PlayerManager(
                 )
                 .build()
         }
-        // Server artwork URL first: this metadata is read by other
+        // Remote artwork URL only: this metadata is read by other
         // processes (notification shade, Android Auto), which cannot open
         // the app-private downloaded-art file or a custom-art content://
-        // Uri. The phone UI resolves its own artwork separately.
-        val art = repo.coverArtUrl(song.coverArt, 500) ?: repo.artworkUrlFor(song, 500)
+        // Uri — handing Auto one of those rendered a blank grey square
+        // for songs whose art was fine on the phone. No remote art =
+        // generated placeholder bytes (setArtwork), or the downloaded
+        // art bytes themselves when we have them on disk.
+        val art = repo.remoteArtworkUrlFor(song, 500)
+        val downloadedArtBytes = if (art == null) {
+            DownloadedFiles.artFile(context, song.id)
+                ?.takeIf { it.isFile && it.length() in 1..512_000L }
+                ?.let { runCatching { it.readBytes() }.getOrNull() }
+        } else null
         // Log the stream request WITHOUT credentials: host + path + song id
         // only. The real URL carries u/t/s query params (Subsonic token
         // auth) and must never appear in a log or an error detail.
@@ -1238,7 +1338,16 @@ class PlayerManager(
                     .setTitle(song.displayTitle)
                     .setArtist(song.displayArtist)
                     .setAlbumTitle(song.displayAlbum)
-                    .setArtworkUri(art?.let { Uri.parse(it) })
+                    .apply {
+                        if (downloadedArtBytes != null) {
+                            setArtworkData(
+                                downloadedArtBytes,
+                                MediaMetadata.PICTURE_TYPE_FRONT_COVER
+                            )
+                        } else {
+                            setArtwork(art, song.album ?: song.displayTitle)
+                        }
+                    }
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                     .setDurationMs(song.durationMs.takeIf { it > 0 })
                     .setTrackNumber(song.track)
@@ -1294,6 +1403,10 @@ class PlayerManager(
         registerSongs(effective)
         resetRecovery()
         ensureNetworkCallback()
+        // Repeat-one never carries into a newly picked queue (it looped
+        // the first song of every album/station until toggled off).
+        // keepSource = tapping Up Next inside the same queue: keep it.
+        if (!keepSource) clearRepeatOneForNewQueue()
         player.setMediaItems(effective.map { mediaItemFor(it) }, safeIndex, 0)
         player.prepare()
         ensureServiceRunning()
@@ -1336,7 +1449,9 @@ class PlayerManager(
             recoverIfIdle()
             player.play()
         } else {
-            playQueue(listOf(song) + q, 0)
+            // Drop any existing copy: prepending a song that is already
+            // later in the queue made it play twice in one queue pass.
+            playQueue(listOf(song) + q.filter { it.id != song.id }, 0)
         }
     }
 
@@ -1451,8 +1566,11 @@ class PlayerManager(
             // Radio: no position to sync (live edge on both sides).
             positionSec = if (queue.getOrNull(index)?.isRadio == true) 0.0
                 else player.currentPosition.coerceAtLeast(0) / 1000.0,
-            shuffle = player.shuffleModeEnabled,
-            repeat = when (player.repeatMode) {
+            // Session values from state, not the local player: a guest's
+            // player runs shuffle/repeat OFF locally (host owns
+            // advancement) while state carries the session's modes.
+            shuffle = _state.value.shuffle,
+            repeat = when (_state.value.repeat) {
                 Player.REPEAT_MODE_ALL -> "all"
                 Player.REPEAT_MODE_ONE -> "one"
                 else -> "off"
@@ -1477,16 +1595,33 @@ class PlayerManager(
      */
     fun applyRemoteQueue(
         songs: List<Song>, index: Int, positionMs: Long, playing: Boolean,
-        shuffle: Boolean? = null, repeat: String? = null
+        shuffle: Boolean? = null, repeat: String? = null,
+        /** True when THIS device is the host applying a guest's action:
+         *  its player really advances/loops. A guest's player must run
+         *  shuffle/repeat OFF locally — applying the host's modes made
+         *  the guest advance in its own shuffle order (or wrap its
+         *  windowed queue at a different point) and then get yanked
+         *  back by the heartbeat. Session modes live in state for the
+         *  UI and for snapshotForSync. */
+        localAdvancement: Boolean = true
     ) {
         suppressSyncEventsUntilMs = System.currentTimeMillis() + 1500
-        shuffle?.let { player.shuffleModeEnabled = it }
-        repeat?.let {
-            player.repeatMode = when (it) {
-                "all" -> Player.REPEAT_MODE_ALL
-                "one" -> Player.REPEAT_MODE_ONE
-                else -> Player.REPEAT_MODE_OFF
-            }
+        val sessionShuffle = shuffle ?: _state.value.shuffle
+        val sessionRepeat = when (repeat) {
+            "all" -> Player.REPEAT_MODE_ALL
+            "one" -> Player.REPEAT_MODE_ONE
+            "off" -> Player.REPEAT_MODE_OFF
+            else -> _state.value.repeat
+        }
+        if (localAdvancement) {
+            player.shuffleModeEnabled = sessionShuffle
+            player.repeatMode = sessionRepeat
+        } else {
+            player.shuffleModeEnabled = false
+            player.repeatMode = Player.REPEAT_MODE_OFF
+        }
+        _state.update {
+            it.copy(shuffle = sessionShuffle, repeat = sessionRepeat)
         }
         if (songs.isEmpty()) {
             // Host has nothing queued: hold still until they play
@@ -1580,6 +1715,26 @@ class PlayerManager(
         _state.update { it.copy(queueSource = tag) }
     }
 
+    /**
+     * Drop already-played tracks far behind the current one (Smart
+     * Radio's endless queue otherwise grows without bound and its
+     * played-set excludes the whole library forever). Keeps
+     * [keepBehind] tracks for Previous. Main thread only.
+     */
+    fun pruneQueueBefore(keepBehind: Int = 40) {
+        if (!playerCreated) return
+        val index = player.currentMediaItemIndex
+        val prune = index - keepBehind
+        if (prune <= 0) return
+        player.removeMediaItems(0, prune)
+        _state.update { st ->
+            st.copy(
+                queue = st.queue.drop(prune),
+                queueIndex = (st.queueIndex - prune).coerceAtLeast(0)
+            )
+        }
+    }
+
     fun clearQueueSource() {
         if (_state.value.queueSource != null) {
             _state.update { it.copy(queueSource = null) }
@@ -1605,7 +1760,12 @@ class PlayerManager(
         _state.update { it.copy(playbackError = null) }
         val resumePos = player.currentPosition
         player.prepare()
-        if (resumePos > 3000 && !currentIsRadio()) player.seekTo(resumePos)
+        // Manual play after an error at the very end restarts the track
+        // instead of seeking into the tail and ending instantly.
+        val dur = currentDurationMs()
+        if (resumePos > 3000 && !currentIsRadio() &&
+            !(dur > 0 && resumePos >= dur - PlaybackRecovery.END_GUARD_MS)
+        ) player.seekTo(resumePos)
         Log.w(TAG, "Recovered idle player with fresh prepare (resume ${resumePos}ms)")
         return true
     }
@@ -1635,16 +1795,25 @@ class PlayerManager(
 
     fun next() {
         if (blockedByGuestLock()) return
-        if (player.hasNextMediaItem()) {
-            player.seekToNextMediaItem()
+        // Distinct next, ignoring repeat-one (see distinctNextIndex):
+        // Next must always escape a looping song. Wraps when any repeat
+        // mode is on; at the end with repeat off it stays put.
+        val target = distinctNextIndex(wrap = player.repeatMode != Player.REPEAT_MODE_OFF)
+        if (target >= 0) {
+            player.seekTo(target, 0)
             if (recoverIfIdle()) player.play()
         }
     }
 
     fun previous() {
         if (blockedByGuestLock()) return
-        if (player.hasPreviousMediaItem()) {
-            player.seekToPreviousMediaItem()
+        if (!currentIsRadio() && player.currentPosition > 3000) {
+            seekTo(0)
+            return
+        }
+        val target = distinctPreviousIndex(wrap = player.repeatMode != Player.REPEAT_MODE_OFF)
+        if (target >= 0) {
+            player.seekTo(target, 0)
             if (recoverIfIdle()) player.play()
         } else if (!currentIsRadio()) seekTo(0)
     }
@@ -1671,6 +1840,13 @@ class PlayerManager(
     fun toggleShuffle() {
         if (blockedByGuestLock()) return
         val on = !_state.value.shuffle
+        if (isGuestLocked) {
+            // Shared control: change the session value and broadcast;
+            // the local player stays shuffle-off (host advances).
+            _state.update { it.copy(shuffle = on) }
+            firePlaybackChanged()
+            return
+        }
         player.shuffleModeEnabled = on
         _state.update { it.copy(shuffle = on) }
     }
@@ -1681,6 +1857,11 @@ class PlayerManager(
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
+        }
+        if (isGuestLocked) {
+            _state.update { it.copy(repeat = next) }
+            firePlaybackChanged()
+            return
         }
         player.repeatMode = next
         _state.update { it.copy(repeat = next) }

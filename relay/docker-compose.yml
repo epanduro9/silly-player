@@ -18,6 +18,27 @@ services:
       # Point at your Navidrome (see .env.example). The default
       # assumes Navidrome reachable from the host at :4533.
       NAVIDROME_URL: "${NAVIDROME_URL:-http://host.docker.internal:4533}"
+      # --- Downloader (/shared/v1/download/*, see DOWNLOAD_API.md) ---
+      # Disabled gracefully until configured. Set these in .env:
+      #   SLSKD_URL=http://host.docker.internal:5030
+      #   SLSKD_API_KEY=<slskd web API key>   (server-side only)
+      #   MUSIC_HOST_DIR=/path/to/your/Music
+      #   DOWNLOADS_HOST_DIR=/path/to/slskd/downloads
+      # The container runs as uid 1000 (node); both host dirs must be
+      # writable by it (or grant it ACLs) for filing to work.
+      DOWNLOAD_ENABLED: "${DOWNLOAD_ENABLED:-}"
+      SLSKD_URL: "${SLSKD_URL:-}"
+      SLSKD_API_KEY: "${SLSKD_API_KEY:-}"
+      YTDLP_ENABLED: "${YTDLP_ENABLED:-}"
+      MUSIC_DIR: "/music"
+      DOWNLOADS_DIR: "/downloads"
+      DOWNLOAD_MIN_BITRATE_KBPS: "${DOWNLOAD_MIN_BITRATE_KBPS:-192}"
+      DOWNLOAD_MAX_CONCURRENT: "${DOWNLOAD_MAX_CONCURRENT:-2}"
+      # Optional, only to trigger Navidrome startScan after filing
+      # (regular users may not be allowed to scan):
+      NAVIDROME_ADMIN_USER: "${NAVIDROME_ADMIN_USER:-}"
+      NAVIDROME_ADMIN_TOKEN: "${NAVIDROME_ADMIN_TOKEN:-}"
+      NAVIDROME_ADMIN_SALT: "${NAVIDROME_ADMIN_SALT:-}"
       # GRACE_MS: "60000"   # host rejoin window (default 60s)
       # IDLE_MS: "7200000"  # idle session expiry (default 2h)
     volumes:
@@ -25,3 +46,9 @@ services:
       # The container runs as uid 1000 (node); the host dir must be
       # writable by it: mkdir -p data && chown 1000:1000 data
       - ./data:/data
+      # Downloader: library root it files finished tracks into, and
+      # slskd's completed-downloads folder it collects them from.
+      # Defaults keep the feature inert for self-hosters who have not
+      # configured it; point them at the real folders in .env.
+      - ${MUSIC_HOST_DIR:-./data/music}:/music
+      - ${DOWNLOADS_HOST_DIR:-./data/downloads}:/downloads

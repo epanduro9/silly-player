@@ -45,6 +45,36 @@ Env: `PORT` (8080 in-container), `DATA_DIR` (`/data`),
 `IDLE_MS`. Shared playlists, covers and per-user order persist in
 `./data`. See `relay/README.md` for the protocol and API.
 
+### Optional: Add music downloader
+
+Off by default — the apps hide/disable it gracefully (DL-001) until
+the relay is configured, and the rest of the relay is unaffected.
+To enable Soulseek search/download into your library:
+
+1. Run [slskd](https://github.com/slskd/slskd) and create a web API
+   key in its config. (Put Soulseek traffic behind a VPN if that's
+   your setup; the relay only talks to slskd's local API.)
+2. In `relay/.env` set `SLSKD_URL` (e.g.
+   `http://host.docker.internal:5030`), `SLSKD_API_KEY`
+   (server-side only — never sent to clients),
+   `MUSIC_HOST_DIR` (your Navidrome library root) and
+   `DOWNLOADS_HOST_DIR` (slskd's completed-downloads folder).
+   Both folders must be writable by uid 1000 (the container user),
+   e.g. `chown` or POSIX ACLs.
+3. `docker compose up -d --build` in `relay/`, then check
+   `curl http://localhost:8091/shared/v1/health` — `download`
+   should show `enabled: true` and Soulseek `connected: true`.
+
+YouTube fallback uses yt-dlp + ffmpeg, already in the relay Docker
+image; disable it with `YTDLP_ENABLED=false`. Lossy Soulseek files
+under `DOWNLOAD_MIN_BITRATE_KBPS` (default 192) ask for confirmation
+in the apps. Finished tracks are tagged, filed to
+`Music/<Artist>/<Album>/` (existing files are never overwritten),
+a Navidrome rescan is triggered (optional
+`NAVIDROME_ADMIN_USER/_TOKEN/_SALT` if regular users can't scan),
+and the song can be added to a shared playlist with who-added
+credit. Full client contract: `relay/DOWNLOAD_API.md`.
+
 ## 3. Web player
 
 ```bash

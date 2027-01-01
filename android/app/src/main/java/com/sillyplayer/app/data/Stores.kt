@@ -296,6 +296,21 @@ class SettingsStore(context: Context) {
             else prefs.edit().putBoolean("duet_enabled", v).apply()
         }
 
+    /**
+     * Persisted Subsonic auth salt per username. The salt is not a secret
+     * (it travels in every cover/stream URL); persisting it keeps those
+     * URLs stable across restarts so image caches actually hit. A fresh
+     * random salt per process (the old behaviour) invalidated every
+     * cached cover on each app restart.
+     */
+    fun authSaltFor(username: String): String {
+        val key = "auth_salt_" + md5(username).take(16)
+        prefs.getString(key, null)?.takeIf { it.isNotBlank() }?.let { return it }
+        val fresh = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        prefs.edit().putString(key, fresh).apply()
+        return fresh
+    }
+
     /** Recently played song ids (newest first, max 30). */
     var recentSongIds: List<String>
         get() {

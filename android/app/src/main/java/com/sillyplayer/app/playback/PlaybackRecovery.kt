@@ -74,6 +74,34 @@ object PlaybackRecovery {
      *   (playWhenReady before the error). Without intent there is
      *   nothing to keep alive — surface the error immediately.
      */
+    // Media3 Player repeat-mode values, duplicated as plain ints so this
+    // file stays Android-free for the JVM harness.
+    const val REPEAT_OFF = 0
+    const val REPEAT_ONE = 1
+    const val REPEAT_ALL = 2
+
+    /**
+     * Repeat mode for a newly picked queue. Repeat-one is a per-queue
+     * choice and must never carry into the next album/playlist/station —
+     * left on, the first song of every new queue loops forever
+     * ("sometimes a song repeats a lot", Jan 1). Repeat-all persists,
+     * like other players.
+     */
+    fun repeatForNewQueue(currentRepeat: Int): Int =
+        if (currentRepeat == REPEAT_ONE) REPEAT_OFF else currentRepeat
+
+    /**
+     * Where an IO-error retry should resume. An error in the last
+     * [END_GUARD_MS] of a track must not retry the tail (or seek past
+     * the end) repeatedly — that replays the ending over and over.
+     * Returns the resume position, or -1 to advance instead.
+     */
+    const val END_GUARD_MS = 1_500L
+    fun errorResumeMs(positionMs: Long, durationMs: Long): Long {
+        if (durationMs > 0 && positionMs >= durationMs - END_GUARD_MS) return -1L
+        return positionMs.coerceAtLeast(0L)
+    }
+
     fun ioErrorAction(
         retriesUsed: Int,
         consecutiveFailures: Int,

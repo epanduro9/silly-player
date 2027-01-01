@@ -66,6 +66,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.sillyplayer.app.ui.AddMusicScreen
 import com.sillyplayer.app.ui.AlbumDetailScreen
 import com.sillyplayer.app.ui.AppViewModel
 import com.sillyplayer.app.ui.CarLayoutMath
@@ -124,6 +125,7 @@ private sealed interface DetailRoute {
     data class SharedPlaylist(val id: String) : DetailRoute
     data object Radio : DetailRoute
     data object DuetStats : DetailRoute
+    data object AddMusic : DetailRoute
 }
 
 class MainActivity : ComponentActivity() {
@@ -444,7 +446,8 @@ private fun MainContent(
                         onOpenListenTogether = { openDetail(DetailRoute.ListenTogether) },
                         onOpenShared = { openDetail(DetailRoute.SharedPlaylist(it)) },
                         onOpenRadio = { openDetail(DetailRoute.Radio) },
-                        onOpenDuet = { openDetail(DetailRoute.DuetStats) }
+                        onOpenDuet = { openDetail(DetailRoute.DuetStats) },
+                        onOpenAddMusic = { openDetail(DetailRoute.AddMusic) }
                     )
                 }
                 composable("library") {
@@ -513,6 +516,10 @@ private fun MainContent(
                             onBack = { detailStack = detailStack.dropLast(1) }
                         )
                         DetailRoute.Radio -> RadioScreen(vm)
+                        DetailRoute.AddMusic -> AddMusicScreen(
+                            vm,
+                            onBack = { detailStack = detailStack.dropLast(1) }
+                        )
                     }
                 }
             }

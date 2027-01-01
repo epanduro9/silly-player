@@ -344,7 +344,7 @@ fun SnowGlobeArt(artUrl: String?, song: Song, isPlaying: Boolean) {
             drawPath(
                 base,
                 Brush.verticalGradient(
-                    listOf(Color(0xFF7FB2E5), Color(0xFF4A7FB5)),
+                    listOf(Color(0xFF9A6B42), Color(0xFF6B4630)),
                     startY = 0f, endY = size.height
                 )
             )
@@ -395,8 +395,8 @@ fun NatureWreathArt(artUrl: String?, song: Song) {
                     c.x + cos(angle).toFloat() * ringR * 1.03f,
                     c.y + sin(angle).toFloat() * ringR * 1.03f
                 )
-                drawCircle(Color(0xFFF3E9CF), size.minDimension * 0.016f, pos)
-                drawCircle(Color(0xFFE8B04B), size.minDimension * 0.010f, Offset(pos.x + 5f, pos.y + 4f))
+                drawCircle(Color(0xFFD93A4E), size.minDimension * 0.016f, pos)
+                drawCircle(Color(0xFFF28B6B), size.minDimension * 0.010f, Offset(pos.x + 5f, pos.y + 4f))
             }
             // Fern sprigs at the bottom of the wreath.
             for (side in floatArrayOf(-1f, 1f)) {
@@ -641,7 +641,7 @@ fun SakuraBlossomArt(artUrl: String?, song: Song, isPlaying: Boolean) {
         // Soft shadow + the art.
         Box(
             Modifier.size(246.dp).offset(y = 6.dp)
-                .background(Color(0xFFD96C85).copy(alpha = 0.18f), RoundedCornerShape(30.dp))
+                .background(Color(0xFFC44A68).copy(alpha = 0.18f), RoundedCornerShape(30.dp))
         )
         CoverImage(
             url = artUrl,
@@ -1056,11 +1056,11 @@ private val AQUARIUM_FISH = listOf(
     // Clownfish, blue tang, yellow tang, silver, pink, teal, purple, orange.
     FishSpec(Color(0xFFFF8A3D), Color(0xFFFFE3C2), Color(0xFFFF8A3D), Color.White, 0.30f, 0.052f, 0.10f, 1.05f),
     FishSpec(Color(0xFF2E5BFF), Color(0xFF7FA8FF), Color(0xFFFFD93D), null, 0.18f, 0.042f, 0.55f, 1.15f),
-    FishSpec(Color(0xFFFFD93D), Color(0xFFFFF3B0), Color(0xFFF5C542), null, 0.58f, 0.058f, 0.78f, 0.95f),
+    FishSpec(Color(0xFFFFD93D), Color(0xFFFFF3B0), Color(0xFFF5C542), null, 0.50f, 0.058f, 0.78f, 0.95f),
     FishSpec(Color(0xFFB8C9D9), Color(0xFFF2F7FC), Color(0xFF8FA8BC), null, 0.44f, 0.066f, 0.32f, 0.75f),
-    FishSpec(Color(0xFFFF9EC7), Color(0xFFFFE0EE), Color(0xFFFF7FB2), Color.White, 0.68f, 0.048f, 0.90f, 0.85f),
+    FishSpec(Color(0xFFFF9EC7), Color(0xFFFFE0EE), Color(0xFFFF7FB2), Color.White, 0.60f, 0.048f, 0.90f, 0.85f),
     FishSpec(Color(0xFF1FC8B8), Color(0xFFB8F2EC), Color(0xFF14A396), null, 0.38f, 0.038f, 0.02f, 0.90f),
-    FishSpec(Color(0xFF9B6BFF), Color(0xFFDECFFF), Color(0xFF7B4DE8), Color.White, 0.78f, 0.055f, 0.45f, 0.80f),
+    FishSpec(Color(0xFF9B6BFF), Color(0xFFDECFFF), Color(0xFF7B4DE8), Color.White, 0.66f, 0.055f, 0.45f, 0.80f),
     FishSpec(Color(0xFFFF6B4A), Color(0xFFFFD9C2), Color(0xFFFF8A3D), null, 0.24f, 0.072f, 0.68f, 0.65f)
 )
 
@@ -1103,7 +1103,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAquariumScene(t
     }
     // Distant plant silhouettes.
     for ((fx, seed) in listOf(0.06f to 3, 0.30f to 7, 0.55f to 11, 0.80f to 15, 0.96f to 19)) {
-        drawSeaweed(size.width * fx, size.height, size.height * 0.42f, t * 0.7f, seed)
+        drawSeaweed(size.width * fx, size.height, size.height * 0.30f, t * 0.7f, seed)
     }
     // Sand bed + pebbles.
     val sand = Path().apply {
@@ -1122,9 +1122,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAquariumScene(t
         )
     }
     // Foreground plants + coral.
-    drawSeaweed(size.width * 0.10f, size.height * 0.995f, size.height * 0.34f, t, 23)
-    drawSeaweed(size.width * 0.90f, size.height * 0.995f, size.height * 0.38f, t, 29)
-    drawSeaweed(size.width * 0.68f, size.height * 0.99f, size.height * 0.24f, t, 31)
+    drawSeaweed(size.width * 0.10f, size.height * 0.995f, size.height * 0.25f, t, 23)
+    drawSeaweed(size.width * 0.90f, size.height * 0.995f, size.height * 0.27f, t, 29)
+    drawSeaweed(size.width * 0.68f, size.height * 0.99f, size.height * 0.18f, t, 31)
     drawCoral(Offset(size.width * 0.20f, size.height * 0.985f), size.height * 0.20f, Color(0xFFFF8FA3), seed = 5)
     drawCoral(Offset(size.width * 0.80f, size.height * 0.99f), size.height * 0.16f, Color(0xFFFFA26B), seed = 9)
     drawCoral(Offset(size.width * 0.45f, size.height * 0.995f), size.height * 0.12f, Color(0xFFC39BFF), seed = 13)
@@ -1153,7 +1153,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAquariumScene(t
     // A little silver school cruising together.
     for (i in 0 until 5) {
         val xFrac = ((t * 0.060f + 0.35f + i * 0.045f) % 1.30f) - 0.15f
-        val yFrac = 0.50f + (i % 2) * 0.035f - i * 0.006f
+        val yFrac = 0.40f + (i % 2) * 0.035f - i * 0.006f
         val bob = sin(t * 2.4f + i * 1.3f) * size.height * 0.008f
         drawFish(
             Offset(xFrac * size.width, yFrac * size.height + bob),
@@ -1264,7 +1264,7 @@ private fun GlassIconButton(
             .clip(CircleShape)
             .background(
                 if (filled) {
-                    Brush.verticalGradient(listOf(Color(0xFF6FE3F7), Color(0xFF0FA3C8)))
+                    Brush.verticalGradient(listOf(Color(0xFF6FE3F7), Color(0xFF0A7FA8)))
                 } else {
                     Brush.verticalGradient(
                         listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.14f))
@@ -1600,7 +1600,7 @@ fun CafeCupArt(artUrl: String?, song: Song, isPlaying: Boolean) {
             )
             Canvas(Modifier.size(272.dp)) {
                 drawRoundRect(
-                    Color(0xFFB07A45).copy(alpha = 0.85f),
+                    Color(0xFF96602F).copy(alpha = 0.85f),
                     topLeft = Offset(2f, 2f), size = Size(size.width - 4f, size.height - 4f),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx(), 24.dp.toPx()),
                     style = Stroke(width = 3f)
@@ -1611,13 +1611,13 @@ fun CafeCupArt(artUrl: String?, song: Song, isPlaying: Boolean) {
             // Steaming cup overlapping the art's lower-right corner.
             drawCoffeeCup(
                 Offset(size.width * 0.82f, size.height * 0.86f),
-                size.width * 0.30f, time.value, steamAlpha = 1f
+                size.width * 0.27f, time.value, steamAlpha = 1f
             )
             // Croissant-ish swirl, lower-left (simple golden spiral).
             val c = Offset(size.width * 0.13f, size.height * 0.90f)
             for (k in 3 downTo 1) {
                 drawCircle(
-                    if (k % 2 == 0) Color(0xFFD9A05B) else Color(0xFFB07A45),
+                    if (k % 2 == 0) Color(0xFFD9A05B) else Color(0xFF96602F),
                     size.width * 0.016f * k, c
                 )
             }
@@ -1685,7 +1685,7 @@ fun PixelFrameArt(artUrl: String?, song: Song, isPlaying: Boolean) {
         }
         Canvas(Modifier.fillMaxSize()) {
             drawPixelGrass(0f, size.height * 0.99f, size.width, size.height * 0.055f, time.value)
-            drawPixelHero(size.width * 0.16f, size.height * 0.985f, size.width * 0.016f, time.value)
+            drawPixelHero(size.width * 0.16f, size.height * 0.985f, size.width * 0.021f, time.value)
         }
     }
 }
@@ -1936,7 +1936,7 @@ fun MetroTilesArt(artUrl: String?, song: Song, isPlaying: Boolean) {
                         val t = time.value
                         val cycle = (t * 0.18f + i * 0.33f) % 1f
                         val flip = if (cycle < 0.22f) abs(cos(cycle / 0.22f * PI.toFloat())) else 1f
-                        val w = size.width * flip.coerceAtLeast(0.05f)
+                        val w = size.width * flip.coerceAtLeast(0.18f)
                         val x = (size.width - w) / 2
                         drawRect(tileColors[i], topLeft = Offset(x, 0f), size = Size(w, size.height))
                         if (flip > 0.45f) {
@@ -2048,7 +2048,7 @@ fun RiverFallsArt(artUrl: String?, song: Song, isPlaying: Boolean) {
                 )
                 Canvas(Modifier.size(224.dp)) {
                     drawRoundRect(
-                        Color(0xFF12A5B4).copy(alpha = 0.8f),
+                        Color(0xFF0A7D8C).copy(alpha = 0.8f),
                         topLeft = Offset(2f, 2f), size = Size(size.width - 4f, size.height - 4f),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(22.dp.toPx(), 22.dp.toPx()),
                         style = Stroke(width = 3f)
@@ -2086,14 +2086,14 @@ fun RiverFallsArt(artUrl: String?, song: Song, isPlaying: Boolean) {
                         listOf(Color(0xFF7FE3DC), Color(0xFF0E8FA8)),
                         center = poolC, radius = size.width * 0.46f
                     ),
-                    topLeft = Offset(cx - size.width * 0.46f, size.height * 0.62f),
-                    size = Size(size.width * 0.92f, size.height * 0.40f)
+                    topLeft = Offset(cx - size.width * 0.38f, size.height * 0.62f),
+                    size = Size(size.width * 0.76f, size.height * 0.40f)
                 )
                 drawCaustics(cx - size.width * 0.40f, size.height * 0.66f, size.width * 0.80f, size.height * 0.30f, t, seed = 3611)
                 for (k in 0 until 3) {
                     val u = (t * 0.5f + k / 3f) % 1f
                     drawOval(
-                        Color.White.copy(alpha = 0.55f * (1f - u)),
+                        Color.White.copy(alpha = 0.38f * (1f - u)),
                         topLeft = Offset(cx - size.width * (0.10f + u * 0.30f), size.height * (0.74f - u * 0.05f)),
                         size = Size(size.width * (0.20f + u * 0.60f), size.height * (0.10f + u * 0.16f)),
                         style = Stroke(width = 2f)
@@ -2103,7 +2103,7 @@ fun RiverFallsArt(artUrl: String?, song: Song, isPlaying: Boolean) {
                 for (i in 0 until 6) {
                     val u = (t * 0.16f + hash01(i, 3621)) % 1f
                     drawCircle(
-                        Color.White.copy(alpha = 0.28f * sin(u * PI.toFloat())),
+                        Color.White.copy(alpha = 0.18f * sin(u * PI.toFloat())),
                         size.width * (0.03f + u * 0.05f),
                         Offset(cx + (hash01(i, 3622) - 0.5f) * size.width * 0.4f, size.height * (0.78f - u * 0.4f))
                     )
@@ -2365,7 +2365,7 @@ fun PalsArt(
             // Soft halo.
             drawCircle(
                 Brush.radialGradient(
-                    listOf(cfg.accent.copy(alpha = 0.30f + 0.07f * sin(t * 1.8f)), Color.Transparent),
+                    listOf(cfg.accent.copy(alpha = 0.30f + 0.07f * sin(t * 1.8f)), cfg.accent.copy(alpha = 0f)),
                     center = Offset(cx, cy + bob), radius = r * 1.55f
                 ),
                 r * 1.55f, Offset(cx, cy + bob)
@@ -2375,7 +2375,7 @@ fun PalsArt(
             for (i in 0 until 36) {
                 val a = (i / 36f) * 2f * PI.toFloat() + t * 0.12f
                 drawCircle(
-                    cfg.accent.copy(alpha = 0.45f), 2.2.dp.toPx(),
+                    cfg.accent.copy(alpha = 0.60f), 3.dp.toPx(),
                     Offset(cx + cos(a) * ringR, cy + bob + sin(a) * ringR)
                 )
             }
@@ -2398,7 +2398,7 @@ fun PalsArt(
                 val yBob = sin(t * (1.6f + i * 0.23f) + i * 1.9f) * 5.dp.toPx()
                 drawPalsMotif(
                     kind, Offset(size.width * fx, size.height * fy + yBob),
-                    13.dp.toPx(), t, alpha = 0.85f, seed = i
+                    16.dp.toPx(), t, alpha = 0.95f, seed = i
                 )
             }
         }
@@ -2428,7 +2428,7 @@ fun PalsArt(
                     kotlin.math.abs(sin(t * 2.4f)) * 6.dp.toPx()
                 } else 0f
                 drawEarPair(
-                    center.x, artTop + 10.dp.toPx(), 190.dp.toPx(),
+                    center.x, artTop + 10.dp.toPx(), 202.dp.toPx(),
                     cfg.earKind, cfg.ear, cfg.inner,
                     tilt = sin(t * 2f) * 0.045f, bounce = bounce
                 )

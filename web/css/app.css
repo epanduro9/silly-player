@@ -332,10 +332,10 @@ body[data-theme="spirited_bathhouse"] .seek .fill,body[data-theme="spirited_bath
     linear-gradient(90deg,#e4572e,#f2a93b);
   background-size:34px 100%,100% 100%}
 body[data-theme="howl_castle"] .seek .fill,body[data-theme="howl_castle"] #miniplayer .prog i{
-  background-image:repeating-linear-gradient(115deg,#5a6fd0 0 14px,#b7a8e8 14px 28px,#f2a8c4 28px 34px);
+  background-image:repeating-linear-gradient(115deg,#4a5cc0 0 14px,#b7a8e8 14px 28px,#f2a8c4 28px 34px);
   background-size:48px 100%}
 body[data-theme="kiki_delivery"] .seek .fill,body[data-theme="kiki_delivery"] #miniplayer .prog i{
-  background-image:repeating-linear-gradient(115deg,#c93b3b 0 14px,#fff6ea 14px 28px);
+  background-image:repeating-linear-gradient(115deg,#b82e2e 0 14px,#fff6ea 14px 28px);
   background-size:40px 100%}
 body[data-theme="ponyo_ocean"] .seek .fill,body[data-theme="ponyo_ocean"] #miniplayer .prog i{
   background-image:radial-gradient(circle at 9px 62%,#eaf7ff 0 4px,transparent 5px),
@@ -345,17 +345,17 @@ body[data-theme="laputa_sky"] .seek .fill,body[data-theme="laputa_sky"] #minipla
   background-image:repeating-linear-gradient(115deg,#64d8cb 0 9px,#274a66 9px 15px,#f2d98c 15px 19px);
   background-size:38px 100%}
 body[data-theme="mononoke_forest"] .seek .fill,body[data-theme="mononoke_forest"] #miniplayer .prog i{
-  background-image:repeating-linear-gradient(115deg,#35704a 0 12px,#8bd17c 12px 24px,#f2f7ea 24px 28px);
+  background-image:repeating-linear-gradient(115deg,#2e633f 0 12px,#8bd17c 12px 24px,#f2f7ea 24px 28px);
   background-size:42px 100%}
 body[data-theme="arrietty_garden"] .seek .fill,body[data-theme="arrietty_garden"] #miniplayer .prog i{
   background-image:radial-gradient(circle at 8px 50%,#f2a8c4 0 3.5px,#f2a93b 4px 6px,transparent 7px),
-    linear-gradient(90deg,#5c7a1e,#8bd17c);
+    linear-gradient(90deg,#4f6a16,#8bd17c);
   background-size:32px 100%,100% 100%}
 body[data-theme="whisper_heart"] .seek .fill,body[data-theme="whisper_heart"] #miniplayer .prog i{
   background-image:repeating-linear-gradient(90deg,#e8a84c 0 16px,#c97a3e 16px 20px,#ffe9b8 20px 24px);
   background-size:44px 100%}
 body[data-theme="wind_rises"] .seek .fill,body[data-theme="wind_rises"] #miniplayer .prog i{
-  background-image:repeating-linear-gradient(115deg,#ffffff 0 10px,#f2d9a0 10px 22px,#b5762a 22px 27px);
+  background-image:repeating-linear-gradient(115deg,#7cc0dc 0 10px,#f2d9a0 10px 20px,#8a5514 20px 26px);
   background-size:40px 100%}
 body[data-theme="howl_castle"] .seek .thumb,body[data-theme="laputa_sky"] .seek .thumb{
   animation:seekSpin 5s linear infinite}
@@ -737,4 +737,67 @@ body.sleep-dim.sleep-fading #playerOverlay .player-inner{filter:brightness(.5)}
   .karaoke-line{transition:none}
   .karaoke-line.active{transform:none}
   .smart-home{animation:none!important}
+}
+
+/* Add music downloader (v13) — calm, themed like Home rows */
+.addmusic-home{margin-top:12px}
+.dl-search{margin-top:14px}
+.dl-search input{min-width:0}
+.dl-shared{display:flex;align-items:center;gap:8px;overflow-x:auto;
+  padding:12px 2px 4px;scrollbar-width:none}
+.dl-shared::-webkit-scrollbar{display:none}
+.dl-shared .s{color:var(--muted);font-size:13px;white-space:nowrap}
+.dl-list{display:flex;flex-direction:column;gap:3px}
+.dl-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+  padding:10px;border-radius:14px;
+  background:color-mix(in srgb,var(--surface) 46%,transparent)}
+.dl-row:active{background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.dl-row .meta{flex:1;min-width:0}
+.dl-row .t{display:block;font-weight:650;font-size:15.5px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.dl-row .s{display:block;color:var(--muted);font-size:13px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.dl-fmt{flex:0 0 auto;width:52px;height:52px;border-radius:12px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:color-mix(in srgb,var(--card) 88%,transparent);
+  color:var(--muted);font-size:12px;font-weight:750}
+.dl-fmt.flac{color:var(--accent)}
+.dl-action{flex:0 0 auto;color:var(--accent);font-size:19px;width:28px;text-align:center}
+.dl-badge{display:inline-block;margin-top:5px;padding:3px 10px;border-radius:999px;
+  background:var(--accent);color:var(--on-accent);font-size:12px;font-weight:700}
+.dl-warn{display:block;color:#ffb74d;font-size:12.5px;margin-top:4px;overflow-wrap:anywhere}
+.dl-resolved{display:flex;gap:14px;align-items:center;padding:14px;margin-top:14px}
+.dl-resolved img{width:64px;height:64px;border-radius:12px;flex:0 0 auto;object-fit:cover}
+.dl-resolved .meta{flex:1;min-width:0}
+.dl-resolved .t{font-weight:750;font-size:16px;overflow-wrap:anywhere}
+.dl-resolved .s{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.dl-confirm{padding:16px;margin-top:14px}
+.dl-confirm .code{font-weight:800;color:var(--accent)}
+.dl-confirm p{line-height:1.5;margin:8px 0 14px}
+.dl-youtube{width:100%;margin-top:18px}
+.dl-job{padding:14px;margin-bottom:10px}
+.dl-job-head{display:flex;align-items:center;gap:10px}
+.dl-job .meta{flex:1;min-width:0}
+.dl-job .t{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-job .s{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere;margin-top:3px}
+.dl-status{flex:0 0 auto;color:var(--muted);font-size:13px;font-weight:650}
+.dl-status.done{color:var(--accent)}
+.dl-status.failed{color:#ff8a80}
+.dl-progress{height:6px;border-radius:999px;margin-top:11px;overflow:hidden;
+  background:color-mix(in srgb,var(--text) 16%,transparent)}
+.dl-progress i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2));
+  transition:width .5s ease}
+.dl-added{color:var(--accent);font-size:12.5px;margin-top:5px}
+.dl-failed{color:#ff8a80;font-size:13px;margin-top:7px;overflow-wrap:anywhere}
+.dl-notconfigured{padding:26px 22px;margin-top:18px;text-align:center}
+.dl-notconfigured h3{margin:10px 0 8px;font-size:18px}
+.dl-notconfigured .sub{line-height:1.55}
+.dl-nc-icon{font-size:42px;color:var(--accent)}
+.dl-spin{display:inline-block;width:20px;height:20px;border-radius:50%;
+  border:3px solid color-mix(in srgb,var(--accent) 25%,transparent);
+  border-top-color:var(--accent);animation:spin .8s linear infinite;vertical-align:middle}
+@media (prefers-reduced-motion:reduce){
+  .dl-progress i{transition:none}
+  .dl-spin{animation:none}
 }

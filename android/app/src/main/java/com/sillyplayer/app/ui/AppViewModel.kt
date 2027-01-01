@@ -43,8 +43,44 @@ data class HomeData(
     val discovery: List<DiscoveryCard> = emptyList(),
     val recent: List<Song> = emptyList(),
     val quickPicks: List<Song> = emptyList(),
+    /** v4.4 Recently Added: newest albums + their songs, tap to play. */
+    val recentlyAddedAlbums: List<Album> = emptyList(),
+    val recentlyAddedSongs: List<Song> = emptyList(),
     val loading: Boolean = true,
     val error: AppError? = null
+)
+
+/**
+ * v4.4 "Add music" downloader state. [notConfigured] is the calm
+ * self-host state (DL-001): the screen explains instead of erroring.
+ * [error] carries a DL-xxx code shown plainly on the screen.
+ */
+data class DownloaderData(
+    val query: String = "",
+    val searching: Boolean = false,
+    val result: com.sillyplayer.app.data.DownloadSearchResult? = null,
+    val jobs: List<com.sillyplayer.app.data.DownloadJob> = emptyList(),
+    val jobsLoading: Boolean = false,
+    val jobsLoaded: Boolean = false,
+    val notConfigured: Boolean = false,
+    val error: AppError? = null,
+    val startingIds: Set<String> = emptySet(),
+    val cancellingIds: Set<String> = emptySet(),
+    /** Optional: also add finished downloads to this shared playlist. */
+    val sharedPlaylistId: String? = null,
+    /** GET /download/status; null until first check. */
+    val status: com.sillyplayer.app.data.DownloadStatus? = null,
+    /** DL-004 / DL-010 confirm waiting on the user. */
+    val pendingConfirm: DownloadConfirm? = null
+)
+
+/** A download the server (or the result flags) wants confirmed first. */
+data class DownloadConfirm(
+    val kind: String, // "lowQuality" | "duplicate"
+    val code: String,
+    val message: String,
+    val candidate: com.sillyplayer.app.data.DownloadCandidate?,
+    val youtube: Boolean = false
 )
 
 data class LibraryData(
@@ -136,6 +172,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _shared = MutableStateFlow(SharedData())
     val shared: StateFlow<SharedData> = _shared.asStateFlow()
+
+    private val _downloader = MutableStateFlow(DownloaderData())
+    val downloader: StateFlow<DownloaderData> = _downloader.asStateFlow()
 
     // Refresh bookkeeping: tab screens call refresh on every entry
     // (LaunchedEffect(Unit) re-runs when a tab recomposes). Without a
@@ -428,15 +467,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val playlistsDeferred = async { repo.getPlaylists() }
             val recentDeferred = async { repo.getRecentSongs() }
             val picksDeferred = async { repo.getRandomSongs(10) }
+            val recentlyAddedDeferred = async { repo.recentlyAdded() }
             val playlists = when (val r = playlistsDeferred.await()) {
                 is ApiResult.Ok -> r.value
                 is ApiResult.Err -> {
                     // Keep showing cached Home if we have it; the error
                     // screen is only for a cold start with nothing cached.
+                    val (raAlbums, raSongs) = recentlyAddedDeferred.await()
                     val hasContent = _home.value.discovery.isNotEmpty() ||
-                        _home.value.recent.isNotEmpty() || _home.value.quickPicks.isNotEmpty()
+                        _home.value.recent.isNotEmpty() || _home.value.quickPicks.isNotEmpty() ||
+                        raAlbums.isNotEmpty() || raSongs.isNotEmpty()
                     if (hasContent) {
-                        _home.update { it.copy(loading = false) }
+                        _home.update {
+                            it.copy(
+                                loading = false,
+                                recentlyAddedAlbums = raAlbums.ifEmpty { it.recentlyAddedAlbums },
+                                recentlyAddedSongs = raSongs.ifEmpty { it.recentlyAddedSongs }
+                            )
+                        }
                         showMessage("Home could not refresh (${r.code}) — showing what was already loaded.")
                     } else {
                         _home.update { it.copy(loading = false, error = AppError(r.code, r.message)) }
@@ -477,8 +525,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 is ApiResult.Ok -> r.value
                 is ApiResult.Err -> emptyList()
             }
+            val (raAlbums, raSongs) = recentlyAddedDeferred.await()
             lastHomeRefreshMs = System.currentTimeMillis()
-            _home.update { it.copy(discovery = cards, recent = recent, quickPicks = picks, loading = false) }
+            _home.update {
+                it.copy(
+                    discovery = cards, recent = recent, quickPicks = picks,
+                    recentlyAddedAlbums = raAlbums, recentlyAddedSongs = raSongs,
+                    loading = false
+                )
+            }
         }
     }
 
@@ -1090,6 +1145,256 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startSmartRadioFromArtist(artistId: String?, artistName: String?) =
         smartRadio.startFromArtist(artistId, artistName)
+
+    // ---------- v4.4 Recently Added + Add music ----------
+
+    /** Tap a Recently Added album card: play the album start to finish. */
+    fun playAlbum(album: Album) {
+        val id = album.id ?: return
+        viewModelScope.launch {
+            when (val r = repo.getAlbumSongs(id)) {
+                is ApiResult.Ok -> {
+                    if (r.value.isEmpty()) {
+                        showMessage("That album has no songs yet.")
+                    } else {
+                        player.playQueue(r.value, 0)
+                        showMessage("Playing ${album.name ?: "album"}")
+                    }
+                }
+                is ApiResult.Err -> showError(AppError(r.code, r.message))
+            }
+        }
+    }
+
+    private var downloadJobsJob: Job? = null
+    private var downloadSearchJob: Job? = null
+
+    fun setDownloaderQuery(query: String) {
+        _downloader.update { it.copy(query = query) }
+    }
+
+    fun setDownloaderSharedPlaylist(id: String?) {
+        _downloader.update { it.copy(sharedPlaylistId = id) }
+    }
+
+    fun clearDownloaderError() {
+        _downloader.update { it.copy(error = null) }
+    }
+
+    /** GET /download/status on opening Add music: enabled=false (or a
+     *  DL-001) flips to the calm not-configured state; youtube.enabled
+     *  hides the YouTube fallback button. */
+    fun refreshDownloadStatus() {
+        viewModelScope.launch {
+            when (val r = repo.downloadStatus()) {
+                is ApiResult.Ok -> _downloader.update {
+                    it.copy(
+                        status = r.value,
+                        notConfigured = !r.value.enabled
+                    )
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(
+                        notConfigured = r.notConfigured || it.notConfigured,
+                        error = if (r.notConfigured) null else it.error
+                    )
+                }
+            }
+        }
+    }
+
+    /** Jobs/progress list. Also the not-configured probe: a DL-001
+     *  here flips the screen to its calm setup state. */
+    fun refreshDownloadJobs() {
+        if (downloadJobsJob?.isActive == true) return
+        downloadJobsJob = viewModelScope.launch {
+            _downloader.update { it.copy(jobsLoading = true) }
+            when (val r = repo.downloadJobs()) {
+                is ApiResult.Ok -> {
+                    val hadActive = _downloader.value.jobs.any { it.isActive }
+                    _downloader.update {
+                        it.copy(
+                            jobs = r.value, jobsLoading = false,
+                            jobsLoaded = true, notConfigured = false
+                        )
+                    }
+                    // A job just landed in the library: refresh Home so
+                    // Recently Added shows it without an app restart.
+                    if (hadActive && r.value.none { it.isActive } &&
+                        r.value.any { it.isDone }
+                    ) {
+                        refreshHome(force = true)
+                    }
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(
+                        jobsLoading = false, jobsLoaded = true,
+                        notConfigured = r.notConfigured || it.notConfigured,
+                        // Polling failures stay quiet once jobs are on
+                        // screen; the first-load failure is shown plainly.
+                        error = if (r.notConfigured || it.jobsLoaded) it.error
+                            else AppError(r.code, r.message)
+                    )
+                }
+            }
+        }
+    }
+
+    fun searchDownloads(input: String) {
+        val query = input.trim()
+        if (query.isBlank() || _downloader.value.searching) return
+        downloadSearchJob?.cancel()
+        downloadSearchJob = viewModelScope.launch {
+            _downloader.update {
+                it.copy(query = query, searching = true, error = null)
+            }
+            when (val r = repo.downloadSearch(query)) {
+                is ApiResult.Ok -> _downloader.update {
+                    it.copy(
+                        searching = false, result = r.value,
+                        notConfigured = false
+                    )
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(
+                        searching = false,
+                        notConfigured = r.notConfigured || it.notConfigured,
+                        error = if (r.notConfigured) null
+                            else AppError(r.code, r.message)
+                    )
+                }
+            }
+        }
+    }
+
+    fun startDownload(
+        candidate: com.sillyplayer.app.data.DownloadCandidate,
+        allowLowQuality: Boolean = false,
+        allowDuplicate: Boolean = false
+    ) {
+        if (candidate.id in _downloader.value.startingIds) return
+        // Result flags already tell us: ask before the round trip.
+        if (candidate.inLibrary && !allowDuplicate) {
+            _downloader.update {
+                it.copy(pendingConfirm = DownloadConfirm(
+                    kind = "duplicate", code = "DL-010",
+                    message = "\"${candidate.displayTitle}\" is already in your library. Download another copy anyway?",
+                    candidate = candidate
+                ))
+            }
+            return
+        }
+        if (candidate.belowQualityFloor && !allowLowQuality) {
+            _downloader.update {
+                it.copy(pendingConfirm = DownloadConfirm(
+                    kind = "lowQuality", code = "DL-004",
+                    message = "This file is below the quality floor" +
+                        (candidate.bitRateKbps?.let { b -> " ($b kbps)" } ?: "") +
+                        ". Download it anyway?",
+                    candidate = candidate
+                ))
+            }
+            return
+        }
+        val state = _downloader.value
+        viewModelScope.launch {
+            _downloader.update {
+                it.copy(startingIds = it.startingIds + candidate.id, error = null)
+            }
+            when (val r = repo.downloadStart(
+                candidate, state.sharedPlaylistId, allowLowQuality, allowDuplicate
+            )) {
+                is ApiResult.Ok -> {
+                    showMessage("Downloading ${candidate.displayTitle}…")
+                    refreshDownloadJobs()
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(
+                        notConfigured = r.notConfigured || it.notConfigured,
+                        pendingConfirm = r.downloadConfirm?.let { kind ->
+                            DownloadConfirm(kind, r.code, r.message, candidate)
+                        } ?: it.pendingConfirm,
+                        error = if (r.notConfigured || r.downloadConfirm != null) null
+                            else AppError(r.code, r.message)
+                    )
+                }
+            }
+            _downloader.update { it.copy(startingIds = it.startingIds - candidate.id) }
+        }
+    }
+
+    /** YouTube fallback for the current query/link. */
+    fun startYoutubeFallback(allowDuplicate: Boolean = false) {
+        val state = _downloader.value
+        val query = state.query.trim()
+        if (query.isBlank() || "youtube" in state.startingIds) return
+        viewModelScope.launch {
+            _downloader.update {
+                it.copy(startingIds = it.startingIds + "youtube", error = null)
+            }
+            when (val r = repo.downloadStartYoutube(
+                query = query,
+                title = state.result?.resolvedTitle,
+                artist = state.result?.resolvedArtist,
+                album = state.result?.resolvedAlbum,
+                sharedPlaylistId = state.sharedPlaylistId,
+                allowDuplicate = allowDuplicate
+            )) {
+                is ApiResult.Ok -> {
+                    showMessage("Downloading from YouTube…")
+                    refreshDownloadJobs()
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(
+                        notConfigured = r.notConfigured || it.notConfigured,
+                        pendingConfirm = r.downloadConfirm?.let { kind ->
+                            DownloadConfirm(kind, r.code, r.message, null, youtube = true)
+                        } ?: it.pendingConfirm,
+                        error = if (r.notConfigured || r.downloadConfirm != null) null
+                            else AppError(r.code, r.message)
+                    )
+                }
+            }
+            _downloader.update { it.copy(startingIds = it.startingIds - "youtube") }
+        }
+    }
+
+    /** User answered the DL-004/DL-010 confirm dialog. */
+    fun confirmPendingDownload() {
+        val pending = _downloader.value.pendingConfirm ?: return
+        _downloader.update { it.copy(pendingConfirm = null) }
+        when {
+            pending.youtube -> startYoutubeFallback(allowDuplicate = true)
+            pending.candidate != null -> startDownload(
+                pending.candidate,
+                allowLowQuality = pending.kind == "lowQuality",
+                allowDuplicate = pending.kind == "duplicate"
+            )
+        }
+    }
+
+    fun dismissPendingDownload() {
+        _downloader.update { it.copy(pendingConfirm = null) }
+    }
+
+    fun cancelDownload(job: com.sillyplayer.app.data.DownloadJob) {
+        if (job.id in _downloader.value.cancellingIds) return
+        viewModelScope.launch {
+            _downloader.update {
+                it.copy(cancellingIds = it.cancellingIds + job.id, error = null)
+            }
+            when (val r = repo.downloadCancel(job.id)) {
+                is ApiResult.Ok -> {
+                    showMessage("Download cancelled")
+                    refreshDownloadJobs()
+                }
+                is ApiResult.Err -> _downloader.update {
+                    it.copy(error = AppError(r.code, r.message))
+                }
+            }
+            _downloader.update { it.copy(cancellingIds = it.cancellingIds - job.id) }
+        }
+    }
 
     // ---------- v4.1 Duet Stats ----------
 

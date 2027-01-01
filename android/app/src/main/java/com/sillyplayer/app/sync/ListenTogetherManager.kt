@@ -929,7 +929,10 @@ class ListenTogetherManager(
             positionMs = if (currentIsRadio) 0L else (targetSec * 1000).toLong(),
             playing = state.playing,
             shuffle = state.shuffle,
-            repeat = state.repeat
+            repeat = state.repeat,
+            // Host applying a guest's action advances/loops locally;
+            // a guest's player stays shuffle/repeat-off and follows.
+            localAdvancement = _state.value.role == SyncRole.HOST
         )
         // v4.1: track changed under us — heartbeat so Duet Stats
         // attributes the new track from now, not the next 30 s tick.

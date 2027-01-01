@@ -30,7 +30,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     )
     AppThemeId.COTTON_CANDY -> Palette(
         bg = Color(0xFFFFF8FA), surface = Color(0xFFFFFFFF), card = Color(0xFFFDEEF3),
-        accent = Color(0xFFF27EA9), accent2 = Color(0xFF8FB8F5), onAccent = Color(0xFF4A1F2E),
+        accent = Color(0xFFE5568C), accent2 = Color(0xFF8FB8F5), onAccent = Color.White,
         text = Color(0xFF3A2E35), muted = Color(0xFF75636D), isLight = true
     )
     AppThemeId.MIDNIGHT -> Palette(
@@ -40,7 +40,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     )
     AppThemeId.MATCHA -> Palette(
         bg = Color(0xFFF7F5EA), surface = Color(0xFFFFFFFF), card = Color(0xFFEDF2E2),
-        accent = Color(0xFF6A9A5B), accent2 = Color(0xFFA8C686), onAccent = Color(0xFF14301D),
+        accent = Color(0xFF4F7D3A), accent2 = Color(0xFFA8C686), onAccent = Color.White,
         text = Color(0xFF2F3327), muted = Color(0xFF646B5C), isLight = true
     )
     AppThemeId.SUNSET -> Palette(
@@ -68,8 +68,8 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
         // called it bland next to Ocean/Frutiger). Frosted cards, a
         // stronger steel-blue accent, darker muted text.
         bg = Color(0xFFE3F0FB), surface = Color(0xFFFFFFFF), card = Color(0xFFCFE4F6),
-        accent = Color(0xFF2E6FD8), accent2 = Color(0xFF7FB2E5), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF16324F), muted = Color(0xFF4E6E8F), isLight = true
+        accent = Color(0xFF2563C4), accent2 = Color(0xFF7FB2E5), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF16324F), muted = Color(0xFF3F5F84), isLight = true
     )
     AppThemeId.NATURE -> Palette(
         // Forest green with cream text; cards a lighter leaf green (the
@@ -77,18 +77,18 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
         // which the shared components do not model — cream is accent2).
         bg = Color(0xFF1E4D2E), surface = Color(0xFF265C38), card = Color(0xFF2F6B3E),
         accent = Color(0xFF8BD17C), accent2 = Color(0xFFF3E9CF), onAccent = Color(0xFF14301D),
-        text = Color(0xFFF7F0DC), muted = Color(0xFFB9CFA8), isLight = false
+        text = Color(0xFFF7F0DC), muted = Color(0xFFCFE3BC), isLight = false
     )
     AppThemeId.CLOUD -> Palette(
         // Pastel sky blue fading to pink (backdrop), white pill cards.
         bg = Color(0xFFD9EEFB), surface = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
-        accent = Color(0xFF7FB2E5), accent2 = Color(0xFFF7B8D0), onAccent = Color(0xFF1B2A4A),
-        text = Color(0xFF1B2A4A), muted = Color(0xFF526A8C), isLight = true
+        accent = Color(0xFF4A86C8), accent2 = Color(0xFFF7B8D0), onAccent = Color.White,
+        text = Color(0xFF1B2A4A), muted = Color(0xFF46607F), isLight = true
     )
     AppThemeId.FRUTIGER_AERO -> Palette(
         // Glossy aqua glass over sky blue, grass-green second accent.
         bg = Color(0xFFCDEFF7), surface = Color(0xFFE8FBFF), card = Color(0xFFBDEBF5),
-        accent = Color(0xFF0FA3C8), accent2 = Color(0xFF5FBF4D), onAccent = Color(0xFF04303A),
+        accent = Color(0xFF0A7FA8), accent2 = Color(0xFF5FBF4D), onAccent = Color.White,
         text = Color(0xFF083B57), muted = Color(0xFF3D6A82), isLight = true
     )
     // v2.7 themes, from the owner's approved mockups (Dec 14).
@@ -101,7 +101,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     AppThemeId.SAKURA -> Palette(
         // Blush cream, white cards, warm brown text, blossom pink.
         bg = Color(0xFFFDF3F0), surface = Color(0xFFFFFFFF), card = Color(0xFFFBE9E4),
-        accent = Color(0xFFD96C85), accent2 = Color(0xFFF4C6D4), onAccent = Color(0xFF4A1F2E),
+        accent = Color(0xFFC44A68), accent2 = Color(0xFFF4C6D4), onAccent = Color.White,
         text = Color(0xFF4A2E2A), muted = Color(0xFF7F6259), isLight = true
     )
     AppThemeId.VAPORWAVE -> Palette(
@@ -120,7 +120,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     AppThemeId.COZY_CAFE -> Palette(
         // Cream walls, coffee brown text, caramel accent.
         bg = Color(0xFFF7EFE3), surface = Color(0xFFFFFAF2), card = Color(0xFFF3E4D0),
-        accent = Color(0xFFB07A45), accent2 = Color(0xFFD9A05B), onAccent = Color(0xFFFFFFFF),
+        accent = Color(0xFF96602F), accent2 = Color(0xFFD9A05B), onAccent = Color(0xFFFFFFFF),
         text = Color(0xFF4A3220), muted = Color(0xFF7D6249), isLight = true
     )
     AppThemeId.PIXEL_ARCADE -> Palette(
@@ -144,7 +144,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     AppThemeId.AQUA -> Palette(
         // Early-2000s gel: pinstripe white-blue, candy aqua, graphite text.
         bg = Color(0xFFE8EEF4), surface = Color(0xFFF4F8FC), card = Color(0xFFDCE9F5),
-        accent = Color(0xFF2E9BE6), accent2 = Color(0xFF7ED3F7), onAccent = Color(0xFF0B2A44),
+        accent = Color(0xFF1777BD), accent2 = Color(0xFF7ED3F7), onAccent = Color.White,
         text = Color(0xFF2B3440), muted = Color(0xFF57687A), isLight = true
     )
     AppThemeId.METRO -> Palette(
@@ -162,7 +162,7 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     AppThemeId.MOUNTAIN_RIVER -> Palette(
         // Alpine sky, pine valley greens, turquoise river accent.
         bg = Color(0xFFDFF2F7), surface = Color(0xFFFFFFFF), card = Color(0xFFE4F3EC),
-        accent = Color(0xFF12A5B4), accent2 = Color(0xFF2E7D5B), onAccent = Color(0xFF04303A),
+        accent = Color(0xFF0A7D8C), accent2 = Color(0xFF2E7D5B), onAccent = Color.White,
         text = Color(0xFF17352E), muted = Color(0xFF4A6A60), isLight = true
     )
     AppThemeId.ON_THE_MOON -> Palette(
@@ -181,28 +181,28 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     // colors/motifs/ears drawn in code; no copied art or logos.
     AppThemeId.CHIIKAWA -> Palette(
         bg = Color(0xFFFFF6EE), surface = Color(0xFFFFFDF9), card = Color(0xFFFFE9EE),
-        accent = Color(0xFFE56B9A), accent2 = Color(0xFF8FD0C5), onAccent = Color(0xFF4A1F2E),
-        text = Color(0xFF4A3436), muted = Color(0xFF7D6268), isLight = true
+        accent = Color(0xFFD64A80), accent2 = Color(0xFF8FD0C5), onAccent = Color.White,
+        text = Color(0xFF4A3436), muted = Color(0xFF6E4F56), isLight = true
     )
     AppThemeId.HACHIWARE -> Palette(
         bg = Color(0xFFEEF4FD), surface = Color(0xFFFFFFFF), card = Color(0xFFDCEBFB),
-        accent = Color(0xFF4A7FD6), accent2 = Color(0xFFF2C879), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF26324A), muted = Color(0xFF5A6F8C), isLight = true
+        accent = Color(0xFF3A6CC2), accent2 = Color(0xFFF2C879), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF26324A), muted = Color(0xFF4A6284), isLight = true
     )
     AppThemeId.USAGI -> Palette(
         bg = Color(0xFFFFF8E6), surface = Color(0xFFFFFDF4), card = Color(0xFFFFEFC4),
-        accent = Color(0xFFE89B1C), accent2 = Color(0xFFF28B5E), onAccent = Color(0xFF4A2E08),
-        text = Color(0xFF4A3A1E), muted = Color(0xFF7F6C42), isLight = true
+        accent = Color(0xFFC47A08), accent2 = Color(0xFFF28B5E), onAccent = Color.White,
+        text = Color(0xFF4A3A1E), muted = Color(0xFF6E5C34), isLight = true
     )
     AppThemeId.MOMONGA -> Palette(
         bg = Color(0xFFF3EEFC), surface = Color(0xFFFDFAFF), card = Color(0xFFE6DCF7),
-        accent = Color(0xFF8A6FD6), accent2 = Color(0xFFF2A8C4), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF3A2E52), muted = Color(0xFF6D6194), isLight = true
+        accent = Color(0xFF7556C4), accent2 = Color(0xFFF2A8C4), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF3A2E52), muted = Color(0xFF5D4F88), isLight = true
     )
     AppThemeId.CINNAMOROLL -> Palette(
         bg = Color(0xFFE8F4FD), surface = Color(0xFFFFFFFF), card = Color(0xFFD8ECFB),
-        accent = Color(0xFF5AA9E6), accent2 = Color(0xFFF2C48D), onAccent = Color(0xFF0B2A44),
-        text = Color(0xFF2E4256), muted = Color(0xFF4F6F88), isLight = true
+        accent = Color(0xFF2F7FC4), accent2 = Color(0xFFF2C48D), onAccent = Color.White,
+        text = Color(0xFF2E4256), muted = Color(0xFF40637F), isLight = true
     )
     // v4.0 Ghibli-inspired themes — palettes match Web v10 exactly.
     // Inspired-by colours/motifs drawn in code; no copied art or logos.
@@ -218,13 +218,13 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     )
     AppThemeId.HOWL_CASTLE -> Palette(
         bg = Color(0xFFDFE4F7), surface = Color(0xFFF4F2FB), card = Color(0xFFE6E0F5),
-        accent = Color(0xFF5A6FD0), accent2 = Color(0xFFE88BB0), onAccent = Color(0xFFFFFFFF),
+        accent = Color(0xFF4A5CC0), accent2 = Color(0xFFE88BB0), onAccent = Color(0xFFFFFFFF),
         text = Color(0xFF2E3352), muted = Color(0xFF5D6288), isLight = true
     )
     AppThemeId.KIKI_DELIVERY -> Palette(
         bg = Color(0xFFFBEEDD), surface = Color(0xFFFFFAF2), card = Color(0xFFF7DFC8),
-        accent = Color(0xFFC93B3B), accent2 = Color(0xFF2E6F8E), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF4A2C22), muted = Color(0xFF85614F), isLight = true
+        accent = Color(0xFFB82E2E), accent2 = Color(0xFF2E6F8E), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF4A2C22), muted = Color(0xFF75503E), isLight = true
     )
     AppThemeId.PONYO_OCEAN -> Palette(
         bg = Color(0xFF0A4D80), surface = Color(0xFF0F5F96), card = Color(0xFF14638F),
@@ -238,13 +238,13 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     )
     AppThemeId.MONONOKE_FOREST -> Palette(
         bg = Color(0xFFDCE8D8), surface = Color(0xFFF2F6EC), card = Color(0xFFCFE0C8),
-        accent = Color(0xFF35704A), accent2 = Color(0xFF8A6D3B), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF24382A), muted = Color(0xFF4F6B58), isLight = true
+        accent = Color(0xFF2E633F), accent2 = Color(0xFF8A6D3B), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF24382A), muted = Color(0xFF415C4A), isLight = true
     )
     AppThemeId.ARRIETTY_GARDEN -> Palette(
         bg = Color(0xFFF7F0D4), surface = Color(0xFFFFFDF0), card = Color(0xFFEFE6BC),
-        accent = Color(0xFF5C7A1E), accent2 = Color(0xFFE88BB0), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF3D4423), muted = Color(0xFF666E45), isLight = true
+        accent = Color(0xFF4F6A16), accent2 = Color(0xFFE88BB0), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF3D4423), muted = Color(0xFF565E38), isLight = true
     )
     AppThemeId.WHISPER_HEART -> Palette(
         bg = Color(0xFF3D2817), surface = Color(0xFF4F3520), card = Color(0xFF614228),
@@ -253,8 +253,8 @@ fun paletteFor(id: AppThemeId): Palette = when (id) {
     )
     AppThemeId.WIND_RISES -> Palette(
         bg = Color(0xFFF7E3B8), surface = Color(0xFFFFF8E6), card = Color(0xFFF2D9A0),
-        accent = Color(0xFF9A621F), accent2 = Color(0xFF5E8A6B), onAccent = Color(0xFFFFFFFF),
-        text = Color(0xFF4A3418), muted = Color(0xFF7D5F36), isLight = true
+        accent = Color(0xFF8A5514), accent2 = Color(0xFF5E8A6B), onAccent = Color(0xFFFFFFFF),
+        text = Color(0xFF4A3418), muted = Color(0xFF6E5028), isLight = true
     )
 }
 

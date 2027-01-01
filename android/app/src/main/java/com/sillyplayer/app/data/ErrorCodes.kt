@@ -45,6 +45,15 @@ import java.util.Locale
  *   DUET-022 Duet Stats could not load / opt-out toggle failed
  *   SMART-023 Smart Radio could not build a station
  *   WID-024  Home-screen widget action could not run
+ *   DL-001..DL-018  Add-music downloader (relay contract, see
+ *             DOWNLOAD_API.md): DL-001 not configured, DL-002 bad
+ *             input/link, DL-003 Soulseek unavailable, DL-004 below
+ *             quality floor (confirm), DL-005 result expired,
+ *             DL-006 YouTube unavailable, DL-007 download failed,
+ *             DL-008 filing failed, DL-010 already in library
+ *             (confirm), DL-011 not your job, DL-012 interrupted,
+ *             DL-013 rate limited, DL-014 job not found, DL-015
+ *             scan/playlist warning, DL-016 timeout, DL-018 queue full
  *   GEN-000  Unexpected error
  */
 data class AppError(

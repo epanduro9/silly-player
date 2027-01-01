@@ -112,17 +112,35 @@ fun CoverImage(
     /** Crossfade only for large art; in scrolling lists it churns bitmaps. */
     crossfade: Boolean = false
 ) {
-    val p = LocalPalette.current
     val context = LocalContext.current
-    // The music-note placeholder sits BEHIND the image: while the image is
-    // loading - or if it fails - the user sees a note on the card colour,
-    // never a black void (the v1 mini-player black square). The image, when
-    // it arrives, covers the note.
+    // Generated placeholder sits BEHIND the image: gradient (hue from
+    // the album label) + initial letter, matching the web player and
+    // the Android Auto placeholder bytes. While the image loads — or
+    // when the song truly has no picture / the fetch fails — the user
+    // sees deliberate-looking art, never a blank grey/black square.
+    // The image, when it arrives, covers the placeholder.
+    val label = contentDescription?.takeIf { it.isNotBlank() } ?: "♪"
+    val hue = remember(label) {
+        com.sillyplayer.app.playback.CoverArt.hueFor(label).toFloat()
+    }
+    val gradient = remember(hue) {
+        Brush.linearGradient(
+            listOf(
+                Color.hsv(hue, 0.62f, 0.62f),
+                Color.hsv((hue + 55f) % 360f, 0.62f, 0.40f)
+            )
+        )
+    }
     Box(
-        modifier = modifier.background(p.card),
+        modifier = modifier.background(gradient),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.MusicNote, contentDescription = null, tint = p.muted, modifier = Modifier.size(28.dp))
+        Text(
+            com.sillyplayer.app.playback.CoverArt.initialFor(label),
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 22.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+        )
         if (!url.isNullOrBlank()) {
             val request = remember(url, decodePx, crossfade) {
                 ImageRequest.Builder(context)

@@ -64,7 +64,7 @@ for(const f of ['config.js','md5.js','themes.js','listen-sync.js']) vm.runInCont
 let appSrc=fs.readFileSync(W+'app.js','utf8');
 // expose internals for the harness only (not shipped)
 appSrc=appSrc.replace(/\}\)\(\);\s*$/,
-  ';globalThis.__t={player,LT,startTrack,playQueue,playNext,playPrev,togglePlay,seekToPosition,positionSec,trackDuration,ltBroadcast,ltHandle,ltCreate,ltJoin,ltConnect,ltRetryPending,ltPanelHtml,ltIsTransientError,playNextSong,addToQueue,streamUrl,scheduleRecovery,setVolume,adjustVolume,toggleMute,applyVolume,syncVolumeUI,volumeRowHtml,renderMini,renderPlayerFull,settings,playRadio,isRadioSong,radioSong,sortByUserOrder,sharedState,sharedFetch,loadSharedMeta,loadRadio,toggleFavorite,isFavorite,stationArtImg,sharedArtImg,playlistArtImg,updateProgressUI,songMeta,maybeScrobble,get session(){return session;},setSession(v){session=v;},   sleepTimer,setSleepTimer,cancelSleepTimer,sleepCheck,sleepFadeFor,sleepRemainingMs,   sleepStatusText,sleepSheetHtml,expireSleepTimer,sleepActive,get sleepFade(){return sleepFade;},   duetHeartbeat,duetAction,duetMembers,fmtTogether,duetCardHtml,renderDuet,duetState,   parseLrc,lyricsFromStructured,currentLyricIndex,lyricsState,toggleLyrics,fetchLyrics,   updateKaraoke,closeLyrics,smartScore,smartPick,smartPrefs,smartRadio,   startSmartRadio,startSmartRadioFromSong,startSmartRadioFromArtist,startSmartRadioHome,   smartRefillCheck,smartThumb,deactivateSmartRadio,smartBarHtml,renderHome,renderSettings,   setCacheSongs(songs){cache.songs=songs;cache.songsAt=Date.now();}};\n})();');
+  ';globalThis.__t={player,LT,startTrack,playQueue,playNext,playPrev,togglePlay,seekToPosition,positionSec,trackDuration,ltBroadcast,ltHandle,ltCreate,ltJoin,ltLeave,ltConnect,errorNextIndex,rebuildShuffleOrder,shuffleOrderValid,setShuffle,ltRetryPending,ltPanelHtml,ltIsTransientError,playNextSong,addToQueue,streamUrl,scheduleRecovery,setVolume,adjustVolume,toggleMute,applyVolume,syncVolumeUI,volumeRowHtml,renderMini,renderPlayerFull,settings,playRadio,isRadioSong,radioSong,sortByUserOrder,sharedState,sharedFetch,loadSharedMeta,loadRadio,toggleFavorite,isFavorite,stationArtImg,sharedArtImg,playlistArtImg,updateProgressUI,songMeta,maybeScrobble,get session(){return session;},setSession(v){session=v;},   sleepTimer,setSleepTimer,cancelSleepTimer,sleepCheck,sleepFadeFor,sleepRemainingMs,   sleepStatusText,sleepSheetHtml,expireSleepTimer,sleepActive,get sleepFade(){return sleepFade;},   duetHeartbeat,duetAction,duetMembers,fmtTogether,duetCardHtml,renderDuet,duetState,   parseLrc,lyricsFromStructured,currentLyricIndex,lyricsState,toggleLyrics,fetchLyrics,   updateKaraoke,closeLyrics,smartScore,smartPick,smartPrefs,smartRadio,   startSmartRadio,startSmartRadioFromSong,startSmartRadioFromArtist,startSmartRadioHome,   smartRefillCheck,smartThumb,deactivateSmartRadio,smartBarHtml,renderHome,renderSettings,   setCacheSongs(songs){cache.songs=songs;cache.songsAt=Date.now();},dlState,dlIsLink,dlLinkKind,dlFmtSize,dlNormCandidate,dlSortCandidates,dlGroups,dlCandidateMeta,dlNormJob,dlJobActive,dlSearch,dlStart,dlStartYoutube,dlCancel,dlFetchJobs,dlFetchStatus,dlConfirmPending,dlResultsHtml,dlJobsHtml,renderAddMusic,dlHomeStatusText};\n})();');
 vm.runInContext(appSrc,sandbox,{filename:'app.js'});
 const T=sandbox.__t;
 const song=(id,title,dur=276)=>({id,title,artist:'A',album:'Al',albumId:'al'+id,coverArt:'c'+id,
@@ -785,17 +785,20 @@ const song=(id,title,dur=276)=>({id,title,artist:'A',album:'Al',albumId:'al'+id,
   T.renderHome(homeApp);
   check('Home has Smart Radio tile',
     homeApp.innerHTML.includes('smartHomeBtn')&&homeApp.innerHTML.includes('Smart Radio'));
+  check('Home has Add music card + Recently added host',
+    homeApp.innerHTML.includes('addMusicBtn')&&homeApp.innerHTML.includes('Add music')&&
+    homeApp.innerHTML.includes('homeRecent'));
   const settingsApp=makeEl('div');
   T.renderSettings(settingsApp);
-  check('Settings has sleep + duet rows, Web v12',
+  check('Settings has sleep + duet rows, Web v13',
     settingsApp.innerHTML.includes('setSleep')&&
     settingsApp.innerHTML.includes('setDuet')&&
-    settingsApp.innerHTML.includes('Web v12'));
+    settingsApp.innerHTML.includes('Web v13'));
   const indexHtml=fs.readFileSync(__dirname+'/../index.html','utf8');
   const swJs=fs.readFileSync(__dirname+'/../sw.js','utf8');
-  check('assets + SW bumped to v12',
-    indexHtml.includes('js/app.js?v=12')&&!indexHtml.includes('?v=11')&&
-    swJs.includes('navidrome-web-v12')&&swJs.includes('css/app.css?v=12'));
+  check('assets + SW bumped to v13',
+    indexHtml.includes('js/app.js?v=13')&&!indexHtml.includes('?v=12')&&
+    swJs.includes('navidrome-web-v13')&&swJs.includes('css/app.css?v=13'));
   check('v11 CSS: karaoke glow, sleep dim, duet grid, smart bar, reduced motion',
     css.includes('.karaoke-line.active')&&css.includes('body.sleep-dim')&&
     css.includes('.duet-grid{')&&css.includes('grid-template-columns:minmax(0,1fr)')&&
@@ -811,6 +814,192 @@ const song=(id,title,dur=276)=>({id,title,artist:'A',album:'Al',albumId:'al'+id,
     check('v12: scene frame with unset art does not throw', threw==='', threw);
     check('v12: landscape column-gap clears scene side decorations',
       css.includes('column-gap:84px'));
+  }
+
+
+  // 20. repeat/shuffle regression (Jan 1: "sometimes a song repeats a lot")
+  {
+    const q=[song('r1','R1',200),song('r2','R2',200),song('r3','R3',200),song('r4','R4',200)];
+    T.player.repeat='one'; T.player.shuffle=false;
+    T.playQueue(q,0,'Album');
+    check('repeat-one does not carry into a new queue', T.player.repeat==='off');
+    T.player.repeat='all';
+    T.playQueue(q,0,'Album');
+    check('repeat-all persists across queues', T.player.repeat==='all');
+    T.player.repeat='one';
+    T.playQueue(q,0,'Smart Radio · test');
+    check('Smart Radio forces repeat off', T.player.repeat==='off'&&T.player.shuffle===false);
+    T.deactivateSmartRadio();
+    // shuffle persists + order is a permutation around the start index
+    T.playQueue(q,0,'Album');
+    T.setShuffle(true);
+    T.playQueue(q,2,'Album2');
+    check('shuffle persists with valid order on new queue',
+      T.player.shuffle===true&&T.shuffleOrderValid()&&T.player.order[0]===2,
+      JSON.stringify(T.player.order));
+    // Play-next under shuffle: no duplicate index, nothing skipped
+    T.playQueue(q,0,'Album');
+    T.setShuffle(true);
+    T.playNextSong(song('rx','Inserted',200));
+    const ids=T.player.queue.map(x=>x.id);
+    const orderIds=T.player.order.map(i=>ids[i]);
+    check('play-next under shuffle keeps order a permutation',
+      T.shuffleOrderValid()&&new Set(orderIds).size===5&&orderIds.includes('rx'),
+      JSON.stringify({ids,order:T.player.order}));
+    check('inserted song plays next under shuffle',
+      T.player.order[T.player.order.indexOf(T.player.index)+1]===T.player.index+1);
+    T.setShuffle(false);
+    // error skip: never same track, never wrap without repeat-all
+    T.playQueue(q,3,'Album');
+    T.player.repeat='one';
+    check('error skip at queue end + repeat-one does not wrap/repeat',
+      T.errorNextIndex()===-1);
+    T.player.repeat='all';
+    check('error skip wraps only with repeat-all', T.errorNextIndex()===0);
+    T.playQueue(q,1,'Album');
+    T.player.repeat='one';
+    check('error skip escapes repeat-one to next track', T.errorNextIndex()===2);
+    T.player.repeat='off';
+    // guest adopts host repeat-one, leaving restores their own
+    T.player.shuffle=false; T.player.repeat='off';
+    T.LT.savedShuffle=false; T.LT.savedRepeat='off';
+    T.LT.role='guest'; T.LT.code='GST123';
+    T.player.repeat='one';
+    T.ltLeave(true);
+    check('leaving as guest restores own repeat (no host repeat-one carryover)',
+      T.player.repeat==='off');
+    T.LT.role=null; T.LT.code=null;
+  }
+
+
+  // 20. Add music downloader (relay DOWNLOAD_API.md contract shapes)
+  {
+    check('dl link detection', T.dlIsLink('https://open.spotify.com/track/x')&&
+      T.dlIsLink('https://youtu.be/x')&&!T.dlIsLink('clairo heaven')&&
+      T.dlLinkKind('https://music.apple.com/us/song/x')==='Apple Music');
+    const resp={searchId:'s_1',alreadyInLibrary:true,youtubeAvailable:true,
+      qualityFloorKbps:192,
+      metadata:{source:'spotify',title:'Heaven',artist:'Clairo',album:'Heaven - Single',durationSec:122,coverUrl:null},
+      libraryMatches:[{id:'m1',title:'Heaven',artist:'Clairo',suffix:'flac'}],
+      groups:[
+        {key:'k1',titleGuess:'Heaven',artistGuess:'Clairo',bestResultId:'r2',alreadyInLibrary:true,results:[
+          {resultId:'r1',filename:'01 Heaven.mp3',username:'peer1',sizeBytes:5000000,format:'mp3',lossless:false,bitrateKbps:320,durationSec:122,titleGuess:'Heaven',artistGuess:'Clairo',score:80,qualityOk:true,belowQualityFloor:false,alreadyInLibrary:true},
+          {resultId:'r2',filename:'01 Heaven.flac',username:'peer2',sizeBytes:18234567,format:'flac',lossless:true,bitrateKbps:900,durationSec:122,titleGuess:'Heaven',artistGuess:'Clairo',score:87,qualityOk:true,belowQualityFloor:false,alreadyInLibrary:true}]},
+        {key:'k2',titleGuess:'Heaven (live)',artistGuess:'Someone',bestResultId:'r3',alreadyInLibrary:false,results:[
+          {resultId:'r3',filename:'live.mp3',username:'peer3',sizeBytes:3000000,format:'mp3',bitrateKbps:128,durationSec:200,titleGuess:'Heaven (live)',artistGuess:'Someone',score:40,qualityOk:false,belowQualityFloor:true,alreadyInLibrary:false}]}
+      ]};
+    const groups=T.dlGroups(resp);
+    check('dl groups: likely first, FLAC first inside',
+      groups.length===2&&groups[0].likely===true&&
+      groups[0].label==='Clairo — Heaven'&&
+      groups[0].candidates[0].id==='r2'&&groups[0].candidates[0].inLibrary===true,
+      JSON.stringify(groups.map(g=>[g.label,g.candidates.map(c=>c.id)])));
+    check('dl candidate meta has format/bitrate/length/size/peer',
+      /FLAC/.test(T.dlCandidateMeta(groups[0].candidates[0]))&&
+      /900 kbps/.test(T.dlCandidateMeta(groups[0].candidates[0]))&&
+      /2:02/.test(T.dlCandidateMeta(groups[0].candidates[0]))&&
+      /MB/.test(T.dlCandidateMeta(groups[0].candidates[0]))&&
+      /from peer2/.test(T.dlCandidateMeta(groups[0].candidates[0])),
+      T.dlCandidateMeta(groups[0].candidates[0]));
+    check('dl below-floor flag parsed', groups[1].candidates[0].belowQualityFloor===true);
+
+    // search -> start (duplicate confirm) -> confirm resend -> jobs -> cancel
+    const calls=[];
+    fetchImpl=(url,init)=>{
+      calls.push({url,init});
+      const body=init&&init.body?JSON.parse(init.body):null;
+      const ok=(json,status=200)=>Promise.resolve({ok:status<300,status,json:()=>Promise.resolve(json)});
+      if(url.includes('/download/search')) return ok(resp);
+      if(url.includes('/download/status')) return ok({enabled:true,
+        soulseek:{configured:true,connected:true},
+        youtube:{enabled:true,version:'2026.01.01'},qualityFloorKbps:192});
+      if(url.includes('/download/start')){
+        if(body.resultId&&!body.allowDuplicate)
+          return ok({error:{code:'DL-010',name:'already_in_library',message:'Already have it.'}},409);
+        return ok({job:{id:'job_1',source:body.source||'soulseek',status:'queued',
+          progress:{percent:null,bytesTransferred:0,totalBytes:null,speedBps:null},
+          title:'Heaven',artist:'Clairo',addedBy:'bob',playlistAdd:'none',
+          error:null,warnings:[]}},202);
+      }
+      if(url.includes('/download/jobs')) return ok({jobs:[
+        {id:'job_1',source:'soulseek',status:'downloading',
+         progress:{percent:42.5,bytesTransferred:10000000,totalBytes:25000000,speedBps:2000000},
+         title:'Heaven',artist:'Clairo',peerUsername:'peer2',addedBy:'bob',
+         playlistAdd:'pending',error:null,warnings:[]},
+        {id:'job_2',source:'youtube',status:'failed',title:'Bad',artist:'X',
+         addedBy:'alice',playlistAdd:'none',
+         error:{code:'DL-007',name:'download_failed',message:'Peer went offline.'},
+         warnings:[{code:'DL-015',name:'scan_or_playlist_pending',message:'Scan pending.'}]}]});
+      if(url.includes('/download/cancel')) return ok({job:{id:body.jobId,status:'cancelled'}});
+      return ok({});
+    };
+    T.dlState.sharedPlaylistId='sp_ours';
+    const found=await T.dlSearch('https://open.spotify.com/track/xyz');
+    const searchCall=calls.find(c=>c.url.includes('/download/search'));
+    check('dl search sends {link} for links',
+      !!searchCall&&JSON.parse(searchCall.init.body).link.includes('spotify'),
+      searchCall&&searchCall.init.body);
+    check('dl search result: metadata + in-library + groups',
+      !!found&&found.metadata.title==='Heaven'&&found.alreadyInLibrary===true&&
+      found.groups.length===2);
+    const html=T.dlResultsHtml();
+    check('dl results html: likely, badge, youtube fallback',
+      html.includes('Likely match')&&html.includes('Already in library')&&
+      html.includes('dlYoutube')&&html.includes('Below quality floor'));
+    // tapping in-library candidate asks first (no start call yet)
+    const startsBefore=calls.filter(c=>c.url.includes('/download/start')).length;
+    await T.dlStart(found.groups[0].candidates[0]);
+    check('dl duplicate asks before starting',
+      !!T.dlState.confirm&&T.dlState.confirm.kind==='duplicate'&&
+      T.dlState.confirm.code==='DL-010'&&
+      calls.filter(c=>c.url.includes('/download/start')).length===startsBefore);
+    T.dlConfirmPending();
+    await sleep(30);
+    const startCall=calls.filter(c=>c.url.includes('/download/start')).pop();
+    const startBody=JSON.parse(startCall.init.body);
+    check('dl confirm resends allowDuplicate + shared playlist',
+      startBody.resultId==='r2'&&startBody.allowDuplicate===true&&
+      startBody.addToSharedPlaylistId==='sp_ours'&&startBody.title==='Heaven',
+      startCall.init.body);
+    check('dl jobs parsed: progress object, added-by, DL-007, warnings',
+      T.dlState.jobs.length===2&&T.dlState.jobs[0].percent===42.5&&
+      T.dlState.jobs[0].addedBy==='bob'&&T.dlJobActive(T.dlState.jobs[0])&&
+      T.dlState.jobs[1].errorCode==='DL-007'&&
+      T.dlState.jobs[1].warnings[0].startsWith('DL-015'));
+    const jobsHtml=T.dlJobsHtml();
+    check('dl jobs html: progress bar, added by, cancel, DL code plain',
+      jobsHtml.includes('dl-progress')&&jobsHtml.includes('added by bob')&&
+      jobsHtml.includes('data-dl-cancel="job_1"')&&jobsHtml.includes('DL-007'));
+    await T.dlCancel(T.dlState.jobs[0]);
+    check('dl cancel sends {jobId}',
+      calls.some(c=>c.url.includes('/download/cancel')&&
+        JSON.parse(c.init.body).jobId==='job_1'));
+    // YouTube fallback body
+    T.dlState.query='clairo heaven';
+    await T.dlStartYoutube();
+    const ytCall=calls.filter(c=>c.url.includes('/download/start')).pop();
+    const ytBody=JSON.parse(ytCall.init.body);
+    check('dl youtube fallback body',
+      ytBody.source==='youtube'&&ytBody.query==='clairo heaven'&&
+      ytBody.addToSharedPlaylistId==='sp_ours', ytCall.init.body);
+    // status + not-configured calm state
+    await T.dlFetchStatus();
+    check('dl status enabled + youtube on',
+      T.dlState.status.enabled===true&&T.dlState.notConfigured===false);
+    fetchImpl=()=>Promise.resolve({ok:false,status:503,
+      json:()=>Promise.resolve({error:{code:'DL-001',name:'download_disabled',
+        message:'Downloader is not configured on this server.'}})});
+    await T.dlFetchStatus();
+    check('dl DL-001 -> notConfigured calm state',
+      T.dlState.notConfigured===true&&!T.dlState.error);
+    const ncApp=makeEl('div');
+    T.renderAddMusic(ncApp);
+    check('dl not-configured screen copy',
+      ncApp.innerHTML.includes('Downloader not configured on this server')&&
+      ncApp.innerHTML.includes('DL-001'));
+    T.dlState.notConfigured=false; T.dlState.sharedPlaylistId=null;
+    check('dl CSS present', css.includes('.dl-row{')&&css.includes('.dl-progress{')&&
+      css.includes('.dl-badge{')&&css.includes('.addmusic-home{'));
   }
 
   console.log(`\n${passed} passed, ${failed} failed`);

@@ -32,7 +32,9 @@ Take it, change anything, make it yours. That's the point.
   step.
 - **`relay/`** — tiny Node service behind the web player: Listen
   Together sync (WebSocket), shared playlists/covers/order, Duet
-  Stats, and the free-radio station list. Verifies logins against your Navidrome;
+  Stats, the free-radio station list, and the optional Add music
+  downloader (Soulseek via slskd + YouTube fallback via yt-dlp;
+  off until you configure it — see docs/SELF_HOSTING.md). Verifies logins against your Navidrome;
   credentials never pass through it.
 
 Highlights:
@@ -51,6 +53,12 @@ Highlights:
   **karaoke lyrics**, **Smart Radio** (endless similar tracks from your
   own library, thumbs steer it), and Android **home-screen widgets**
   (now playing + a paging Moods/Smart Radio strip).
+- **Add music** (optional, self-hosted): search Soulseek by
+  name/artist or paste a YouTube/Spotify/Apple Music link, pick a
+  result (FLAC first), and it downloads into your library with a
+  YouTube fallback — needs the relay downloader configured
+  (slskd + yt-dlp); without it the button calmly says so.
+  Plus **Recently Added** songs on Home.
 - **In-app updates** from GitHub Releases — or point the app at your
   own update server in Settings.
 - **Error codes** (PLAY-004, SRV-001…) with a Diagnostics screen, so a
@@ -76,6 +84,14 @@ Highlights:
   theme ids, so settings survive renames.
 
 ## Latest changes
+
+- **4.4.0** — Add music downloader (optional/self-hosted: Soulseek
+  search via slskd, FLAC-first grouped results, duplicate +
+  low-quality confirmations, YouTube fallback via yt-dlp, shared
+  download queue, files into your library + optional shared-playlist
+  add), Recently Added songs on Home, repeat-one fix (Next always
+  escapes a looping song; a new queue clears repeat-one), all-40
+  theme polish, artwork/Android Auto fixes. Web player v13.
 
 - **4.3.0** — fix: theme seek-bar scenes could draw giant/oversized
   and cover the player (a playhead coordinate was passed where a

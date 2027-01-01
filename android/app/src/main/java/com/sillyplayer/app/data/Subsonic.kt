@@ -90,7 +90,10 @@ data class Album(
     val year: Int?,
     val genre: String?,
     val musicBrainzId: String?,
-    val song: List<Song>?
+    val song: List<Song>?,
+    /** When the album landed in the library (getAlbumList2 newest /
+     *  recent); ISO string when the server sends it. v4.4 Recently Added. */
+    val created: String? = null
 )
 
 data class Song(
@@ -127,7 +130,10 @@ data class Song(
      *  [radioArt] the station art URL. id is "radio:<stationId>",
      *  duration 0. Null for ordinary library songs. */
     val radioStream: String? = null,
-    val radioArt: String? = null
+    val radioArt: String? = null,
+    /** When the song landed in the library, ISO string when sent.
+     *  v4.4 Recently Added ordering; null on older servers. */
+    val created: String? = null
 ) {
     val isRadio: Boolean get() = radioStream != null || (id?.startsWith("radio:") == true)
     val isStarred: Boolean get() = starred != null
@@ -399,8 +405,16 @@ object StableAuth {
     }
 }
 
-fun authedUrl(serverUrl: String, username: String, password: String, path: String, extra: Map<String, String> = emptyMap()): String {
-    val salt = StableAuth.saltFor(username, password)
+fun authedUrl(
+    serverUrl: String, username: String, password: String, path: String,
+    extra: Map<String, String> = emptyMap(), saltOverride: String? = null
+): String {
+    // A persisted salt (SettingsStore) keeps cover/stream URLs identical
+    // across process restarts, so Coil's disk cache and Android Auto's
+    // cached artwork URI keep hitting instead of refetching (and showing
+    // blank/grey while they do). In-memory StableAuth is the fallback.
+    val salt = saltOverride?.takeIf { it.isNotBlank() }
+        ?: StableAuth.saltFor(username, password)
     val token = md5(password + salt)
     val sb = StringBuilder()
     sb.append(serverUrl.trimEnd('/')).append("/rest/").append(path)

@@ -228,6 +228,10 @@ class SmartRadioManager(
      */
     fun adoptAutoQueue(seed: SmartSeed, queue: List<Song>) {
         if (queue.isEmpty()) return
+        // Same as a phone-started station: shuffle/repeat would fight
+        // the refill bookkeeping (a leftover repeat-one looped the
+        // car's station seed forever).
+        playerManager.setShuffleRepeat(shuffle = false, repeatOff = true)
         anchor = seed
         playedIds = queue.mapNotNull { it.id }.toMutableSet()
         expectedAutoIds = queue.mapNotNull { it.id }
@@ -287,10 +291,39 @@ class SmartRadioManager(
             // played something else (or joined a session) meanwhile.
             val now = playerManager.state.value
             if (now.queueSource != SOURCE_TAG || isInSession()) return@launch
-            val fresh = picks.filter { pick ->
+            var fresh = picks.filter { pick ->
                 now.queue.none { it.id == pick.id }
             }
-            if (fresh.isEmpty()) return@launch
+            if (fresh.isEmpty()) {
+                // Pool exhausted (everything playable is already queued
+                // or played this station): forget the played set beyond
+                // the current queue and pick again, so the station is
+                // actually endless instead of silently ending. Pruning
+                // first makes long-ago tracks eligible again.
+                if (now.queueIndex > 80) playerManager.pruneQueueBefore()
+                val queued = playerManager.state.value.queue
+                playedIds = queued.mapNotNull { it.id }.toMutableSet()
+                val retry = withContext(Dispatchers.Default) {
+                    SmartRadioMatcher.pick(
+                        seed = seed,
+                        anchor = anchor,
+                        library = library,
+                        count = REFILL_PICKS,
+                        excludeIds = playedIds,
+                        thumbs = repo.settings.smartThumbs
+                    )
+                }
+                val after = playerManager.state.value
+                if (after.queueSource != SOURCE_TAG || isInSession()) return@launch
+                fresh = retry.filter { pick ->
+                    after.queue.none { it.id == pick.id }
+                }
+                if (fresh.isEmpty()) return@launch
+            } else if (now.queueIndex > 80) {
+                // Keep the endless queue bounded even while fresh
+                // picks remain.
+                playerManager.pruneQueueBefore()
+            }
             playedIds += fresh.mapNotNull { it.id }
             playerManager.addToQueue(fresh)
         }

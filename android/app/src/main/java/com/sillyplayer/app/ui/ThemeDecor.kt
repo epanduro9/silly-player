@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.sillyplayer.app.data.AppThemeId
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -54,6 +55,8 @@ import kotlin.math.sin
  */
 
 private val DECOR_THEMES = setOf(
+    AppThemeId.PASTEL_DREAM, AppThemeId.COTTON_CANDY, AppThemeId.MIDNIGHT,
+    AppThemeId.MATCHA, AppThemeId.SUNSET, AppThemeId.TVA,
     AppThemeId.OCEAN, AppThemeId.SNOW, AppThemeId.NATURE,
     AppThemeId.CLOUD, AppThemeId.FRUTIGER_AERO,
     AppThemeId.GALAXY, AppThemeId.SAKURA, AppThemeId.VAPORWAVE, AppThemeId.RAINY_DAY,
@@ -133,6 +136,12 @@ fun ThemeBackdrop(themeId: AppThemeId, animated: Boolean = true, modifier: Modif
 
 fun DrawScope.drawThemeBackdrop(themeId: AppThemeId, p: Palette, t: Float) {
     when (themeId) {
+        AppThemeId.PASTEL_DREAM -> drawPastelBackdrop(t)
+        AppThemeId.COTTON_CANDY -> drawCottonBackdrop(t)
+        AppThemeId.MIDNIGHT -> drawMidnightBackdrop(t)
+        AppThemeId.MATCHA -> drawMatchaBackdrop(t)
+        AppThemeId.SUNSET -> drawSunsetBackdrop(t)
+        AppThemeId.TVA -> drawTvaBackdrop(t)
         AppThemeId.OCEAN -> drawOceanBackdrop(t)
         AppThemeId.SNOW -> drawSnowBackdrop(t)
         AppThemeId.NATURE -> drawNatureBackdrop(t)
@@ -231,19 +240,32 @@ fun DrawScope.drawLeaf(base: Offset, length: Float, angleDeg: Float, color: Colo
     }
 }
 
-/** A fluffy cloud blob centred at [center]; [width] is its full width. */
+/** A fluffy cloud centred at [center]; [width] is its full width.
+ *  One silhouette path (not stacked alpha circles, which showed
+ *  scalloped outlines on light skies) with clipped top light and
+ *  base shade. */
 fun DrawScope.drawCloudBlob(center: Offset, width: Float, color: Color) {
     val h = width * 0.42f
-    drawCircle(color, h * 0.52f, Offset(center.x - width * 0.28f, center.y + h * 0.10f))
-    drawCircle(color, h * 0.68f, Offset(center.x - width * 0.08f, center.y - h * 0.16f))
-    drawCircle(color, h * 0.58f, Offset(center.x + width * 0.16f, center.y - h * 0.05f))
-    drawCircle(color, h * 0.44f, Offset(center.x + width * 0.34f, center.y + h * 0.12f))
-    drawRoundRect(
-        color,
-        topLeft = Offset(center.x - width * 0.42f, center.y),
-        size = Size(width * 0.84f, h * 0.42f),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.21f, h * 0.21f)
-    )
+    val x = center.x; val y = center.y
+    val path = Path().apply {
+        moveTo(x - width * 0.46f, y + h * 0.34f)
+        quadraticBezierTo(x - width * 0.52f, y + h * 0.02f, x - width * 0.34f, y - h * 0.10f)
+        quadraticBezierTo(x - width * 0.30f, y - h * 0.52f, x - width * 0.08f, y - h * 0.46f)
+        quadraticBezierTo(x + width * 0.04f, y - h * 0.72f, x + width * 0.20f, y - h * 0.44f)
+        quadraticBezierTo(x + width * 0.42f, y - h * 0.42f, x + width * 0.44f, y - h * 0.08f)
+        quadraticBezierTo(x + width * 0.54f, y + h * 0.18f, x + width * 0.40f, y + h * 0.36f)
+        quadraticBezierTo(x, y + h * 0.52f, x - width * 0.46f, y + h * 0.34f)
+        close()
+    }
+    drawPath(path, color)
+    clipPath(path) {
+        drawOval(Color.White.copy(alpha = 0.28f * color.alpha),
+            topLeft = Offset(x - width * 0.34f, y - h * 0.72f),
+            size = Size(width * 0.62f, h * 0.62f))
+        drawOval(Color(0xFF7FA8C8).copy(alpha = 0.16f * color.alpha),
+            topLeft = Offset(x - width * 0.46f, y + h * 0.18f),
+            size = Size(width * 0.92f, h * 0.52f))
+    }
 }
 
 /** Four-point sparkle (the Cloud / Frutiger twinkle). */
@@ -295,6 +317,159 @@ fun DrawScope.drawCrescentMoon(center: Offset, radius: Float, t: Float) {
     )
 }
 
+
+// ---------- Original six (parity backdrops; were flat colour) ----------
+
+private fun DrawScope.drawPastelBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF2A2636), Color(0xFF1E1B26), Color(0xFF17141F)), startY = 0f, endY = size.height))
+    val cols = listOf(Color(0xFFF5A8C4), Color(0xFFC3B2F5), Color(0xFF9AD1F5), Color(0xFFF5A8C4))
+    for (i in cols.indices) {
+        val cx = size.width * (0.16f + i * 0.24f) + sin(t * 0.18f + i * 1.9f) * size.width * 0.035f
+        val cy = size.height * (0.18f + i * 0.20f) + sin(t * 0.14f + i * 2.4f) * size.height * 0.025f
+        val r = size.width * (0.34f + hash01(i, 4101) * 0.16f)
+        drawCircle(Brush.radialGradient(listOf(cols[i].copy(alpha = 0.30f), cols[i].copy(alpha = 0.10f), cols[i].copy(alpha = 0f)), center = Offset(cx, cy), radius = r), r, Offset(cx, cy))
+    }
+    for (i in 0 until 54) {
+        val tw = 0.3f + 0.7f * (0.5f + 0.5f * sin(t * (1f + hash01(i, 4102)) + i * 2.7f))
+        drawCircle(Color.White.copy(alpha = 0.75f * tw), 1f + hash01(i, 4103) * 1.7f,
+            Offset(hash01(i, 4104) * size.width, hash01(i, 4105) * size.height))
+    }
+    for (i in 0 until 16) {
+        val u = (t * (0.025f + hash01(i, 4106) * 0.03f) + hash01(i, 4107)) % 1f
+        val x = hash01(i, 4108) * size.width + sin(t * 0.8f + i * 2.1f) * size.width * 0.02f
+        val y = size.height * (1f - u)
+        drawSparkle(Offset(x, y), size.width * (0.010f + hash01(i, 4109) * 0.012f),
+            (if (i % 2 == 0) Color(0xFFF5A8C4) else Color(0xFFC3B2F5)).copy(alpha = 0.75f * sin(u * PI.toFloat())))
+    }
+}
+
+private fun DrawScope.drawCottonBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFFFFF8FA), Color(0xFFFDEEF3), Color(0xFFE8F2FD)), startY = 0f, endY = size.height))
+    drawCandySwirl(Offset(size.width * 0.04f, size.height * 0.10f), size.width * 0.20f, t * 0.35f)
+    drawCandySwirl(Offset(size.width * 0.96f, size.height * 0.34f), size.width * 0.16f, -t * 0.3f)
+    for (i in 0 until 18) {
+        val u = (t * (0.030f + hash01(i, 4111) * 0.035f) + hash01(i, 4112)) % 1f
+        val x = hash01(i, 4113) * size.width + sin(t * 1.1f + i * 2.3f) * size.width * 0.018f
+        val y = size.height * (1f - u)
+        drawHeart(Offset(x, y), size.width * (0.035f + hash01(i, 4114) * 0.035f),
+            (if (i % 3 == 0) Color(0xFF8FB8F5) else Color(0xFFE5568C)).copy(alpha = 0.62f * sin(u * PI.toFloat())))
+    }
+    for (i in 0 until 5) {
+        val u = ((hash01(i, 4115) + t * 0.008f) % 1.3f) - 0.15f
+        drawCloudBlob(Offset(u * size.width, size.height * (0.88f + hash01(i, 4116) * 0.08f)),
+            size.width * (0.34f + hash01(i, 4117) * 0.20f), Color.White.copy(alpha = 0.92f))
+    }
+}
+
+private fun DrawScope.drawMidnightBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF131C38), Color(0xFF0B1226), Color(0xFF060B18)), startY = 0f, endY = size.height))
+    for (i in 0 until 90) {
+        val tw = 0.25f + 0.75f * (0.5f + 0.5f * sin(t * (0.9f + hash01(i, 4121) * 1.8f) + i * 2.7f))
+        drawCircle(Color.White.copy(alpha = 0.85f * tw), 0.9f + hash01(i, 4122) * 1.8f,
+            Offset(hash01(i, 4123) * size.width, hash01(i, 4124) * size.height * 0.88f))
+    }
+    drawCrescentMoon(Offset(size.width * 0.82f, size.height * 0.16f), size.minDimension * 0.075f, t)
+    drawShootingStar(t, 0.10f, 0.25f, 0.18f)
+    drawShootingStar(t, 0.07f, 0.68f, 0.34f)
+    val hills = Path().apply {
+        moveTo(0f, size.height); lineTo(0f, size.height * 0.94f)
+        quadraticBezierTo(size.width * 0.28f, size.height * 0.885f, size.width * 0.52f, size.height * 0.94f)
+        quadraticBezierTo(size.width * 0.78f, size.height * 0.985f, size.width, size.height * 0.925f)
+        lineTo(size.width, size.height); close()
+    }
+    drawPath(hills, Color(0xFF0A1428).copy(alpha = 0.92f))
+    for (i in 0 until 9) drawPine(size.width * (0.05f + i * 0.115f), size.height * 0.99f,
+        size.height * (0.055f + hash01(i, 4125) * 0.04f), Color(0xFF081020), snowAlpha = 0.18f)
+}
+
+private fun DrawScope.drawMatchaBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFFF7F5EA), Color(0xFFEDF2E2), Color(0xFFDCE8C8)), startY = 0f, endY = size.height))
+    val sun = Offset(size.width * 0.82f, size.height * 0.14f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha = 0.55f), Color(0xFFFFE9A8).copy(alpha = 0f)), center = sun, radius = size.width * 0.34f), size.width * 0.34f, sun)
+    drawCircle(Color(0xFFFFF3C2), size.minDimension * 0.065f, sun)
+    for ((base, col) in listOf(0.82f to Color(0xFFB9CFA8), 0.90f to Color(0xFF8FB573), 0.96f to Color(0xFF6A9A5B))) {
+        val hill = Path().apply {
+            moveTo(0f, size.height); lineTo(0f, size.height * base)
+            quadraticBezierTo(size.width * 0.30f, size.height * (base - 0.055f), size.width * 0.55f, size.height * base)
+            quadraticBezierTo(size.width * 0.80f, size.height * (base + 0.045f), size.width, size.height * (base - 0.02f))
+            lineTo(size.width, size.height); close()
+        }
+        drawPath(hill, col.copy(alpha = 0.82f))
+    }
+    drawLeafSprig(Offset(size.width * 0.01f, -size.height * 0.01f), size.width * 0.34f, mirror = false)
+    drawLeafSprig(Offset(size.width * 0.99f, -size.height * 0.01f), size.width * 0.34f, mirror = true)
+    for (i in 0 until 14) {
+        val u = (t * (0.018f + hash01(i, 4131) * 0.025f) + hash01(i, 4132)) % 1f
+        val x = hash01(i, 4133) * size.width + sin(t * 0.9f + i * 2.2f) * size.width * 0.03f
+        drawLeaf(Offset(x, u * size.height), size.width * (0.045f + hash01(i, 4134) * 0.04f),
+            angleDeg = 130f + sin(t * 1.2f + i * 2f) * 55f,
+            color = (if (i % 2 == 0) Color(0xFF7FB069) else Color(0xFFA8C686)).copy(alpha = 0.72f))
+    }
+}
+
+private fun DrawScope.drawSunsetBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF4A2418), Color(0xFF7A4023), Color(0xFFB85C33), Color(0xFF2B1A12)), startY = 0f, endY = size.height))
+    val sun = Offset(size.width * 0.5f, size.height * 0.34f)
+    val r = size.minDimension * 0.20f * (1f + 0.015f * sin(t * 0.9f))
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFB37A).copy(alpha = 0.55f), Color(0xFFFF8A4C).copy(alpha = 0f)), center = sun, radius = r * 2.4f), r * 2.4f, sun)
+    drawCircle(Brush.verticalGradient(listOf(Color(0xFFFFD9A0), Color(0xFFFFB37A), Color(0xFFFF8A4C)), startY = sun.y - r, endY = sun.y + r), r, sun)
+    for (i in 0 until 7) {
+        val u = ((hash01(i, 4141) + t * (0.008f + i * 0.002f)) % 1.35f) - 0.17f
+        val y = size.height * (0.16f + i * 0.075f)
+        drawRoundRect(Color(0xFFFDF0E4).copy(alpha = 0.20f + (i % 3) * 0.05f),
+            topLeft = Offset(u * size.width, y), size = Size(size.width * (0.34f + hash01(i, 4142) * 0.24f), size.height * 0.018f),
+            cornerRadius = CornerRadius(size.height * 0.009f, size.height * 0.009f))
+    }
+    for (i in 0 until 6) {
+        val u = ((hash01(i, 4143) + t * 0.014f) % 1.2f) - 0.1f
+        drawGBird(Offset(u * size.width, size.height * (0.18f + hash01(i, 4144) * 0.28f)), 12f + hash01(i, 4145) * 9f, t, i, Color(0xFF2B1A12).copy(alpha = 0.72f))
+    }
+    val sea = Path().apply {
+        moveTo(0f, size.height); lineTo(0f, size.height * 0.78f)
+        quadraticBezierTo(size.width * 0.3f, size.height * 0.74f, size.width * 0.55f, size.height * 0.79f)
+        quadraticBezierTo(size.width * 0.8f, size.height * 0.83f, size.width, size.height * 0.77f)
+        lineTo(size.width, size.height); close()
+    }
+    drawPath(sea, Color(0xFF331D11).copy(alpha = 0.88f))
+    for (i in 0 until 24) {
+        val tw = 0.3f + 0.7f * abs(sin(t * 2f + i * 2.4f))
+        drawLine(Color(0xFFFFB37A).copy(alpha = 0.55f * tw),
+            Offset(size.width * (0.36f + hash01(i, 4146) * 0.28f), size.height * (0.80f + hash01(i, 4147) * 0.17f)),
+            Offset(size.width * (0.40f + hash01(i, 4146) * 0.28f), size.height * (0.80f + hash01(i, 4147) * 0.17f)), 2f, StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawTvaBackdrop(t: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF4A2E1B), Color(0xFF3B2314), Color(0xFF2B1808)), startY = 0f, endY = size.height))
+    for (i in 0 until 12) {
+        val x = i * size.width / 11f
+        drawLine(Color(0xFFF5E6C8).copy(alpha = 0.06f), Offset(x, 0f), Offset(x, size.height), 1.4f)
+    }
+    for ((fx, fy, s) in listOf(Triple(0.22f, 0.24f, 0.30f), Triple(0.78f, 0.24f, 0.30f), Triple(0.5f, 0.62f, 0.42f))) {
+        val c = Offset(size.width * fx, size.height * fy + sin(t * 0.7f + fx * 9f) * size.height * 0.006f)
+        val w = size.width * s; val h = w * 0.62f
+        drawLine(Color(0xFF2B1808).copy(alpha = 0.8f), Offset(c.x, 0f), Offset(c.x, c.y - h / 2), 2.4f, StrokeCap.Round)
+        drawOval(Color(0xFF3D4A33), topLeft = Offset(c.x - w / 2, c.y - h / 2), size = Size(w, h))
+        drawOval(Color(0xFFE8D9B0).copy(alpha = 0.85f), topLeft = Offset(c.x - w / 2, c.y - h / 2), size = Size(w, h), style = Stroke(width = 3f))
+        val path = Path().apply {
+            var x = c.x - w * 0.42f
+            moveTo(x, c.y + ecgOffset(0f, h * 0.30f))
+            while (x <= c.x + w * 0.42f) {
+                val f = (x - (c.x - w * 0.42f)) / (w * 0.84f)
+                lineTo(x, c.y + ecgOffset((f + t * 0.03f) % 1f, h * 0.30f)); x += w / 60f
+            }
+        }
+        drawPath(path, Color(0xFFF5E6C8).copy(alpha = 0.9f), style = Stroke(width = 2.4f, cap = StrokeCap.Round))
+    }
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFFE8712A).copy(alpha = 0.20f)), startY = size.height * 0.72f, endY = size.height),
+        topLeft = Offset(0f, size.height * 0.72f), size = Size(size.width, size.height * 0.28f))
+    for ((sx, sy) in listOf(0.06f to 0.06f, 0.94f to 0.06f, 0.06f to 0.94f, 0.94f to 0.94f)) {
+        val c = Offset(size.width * sx, size.height * sy)
+        drawCircle(Color(0xFFC8A882), 7f, c); drawCircle(Color(0xFF2B1808), 5f, c)
+        drawLine(Color(0xFFC8A882), Offset(c.x - 3.5f, c.y), Offset(c.x + 3.5f, c.y), 1.8f, StrokeCap.Round)
+    }
+}
+
 // ---------- Ocean ----------
 
 private fun DrawScope.drawOceanBackdrop(t: Float) {
@@ -327,6 +502,26 @@ private fun DrawScope.drawOceanBackdrop(t: Float) {
             close()
         }
         drawPath(path, waveColors[layer])
+    }
+    // Light rays slanting down + translucent fish silhouettes.
+    for (i in 0 until 5) {
+        val x0 = size.width * (0.08f + i * 0.22f) + sin(t * 0.25f + i) * size.width * 0.01f
+        val ray = Path().apply {
+            moveTo(x0, 0f); lineTo(x0 + size.width * 0.07f, 0f)
+            lineTo(x0 - size.width * 0.12f, size.height * 0.82f)
+            lineTo(x0 - size.width * 0.22f, size.height * 0.82f); close()
+        }
+        drawPath(ray, Color.White.copy(alpha = 0.055f + 0.02f * sin(t * 0.7f + i * 1.4f)))
+    }
+    for (i in 0 until 7) {
+        val dir = if (i % 3 == 0) -1f else 1f
+        val fx = ((hash01(i, 4151) + t * 0.016f * dir) % 1.25f + 1.25f) % 1.25f - 0.12f
+        val c = Offset(fx * size.width, size.height * (0.24f + hash01(i, 4152) * 0.52f) + sin(t * 1.5f + i * 2f) * 8f)
+        val len = size.width * (0.10f + hash01(i, 4153) * 0.08f)
+        rotate(if (dir < 0) 180f else 0f, c) {
+            drawFish(c, len, FishSpec(Color(0xFF7FE7DC).copy(alpha = 0.28f), Color.White.copy(alpha = 0.18f),
+                Color(0xFF38BDF8).copy(alpha = 0.28f), null, 0f, 0f, i * 0.37f, 1f), t)
+        }
     }
     // Rising bubbles.
     for (i in 0 until 26) {
@@ -440,7 +635,7 @@ private fun DrawScope.drawAuroraBand(t: Float, baseYFrac: Float, thicknessFrac: 
     drawPath(
         path,
         Brush.verticalGradient(
-            listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.02f)),
+            listOf(color.copy(alpha = 0.24f), color.copy(alpha = 0.02f)),
             startY = baseY - size.height * 0.03f, endY = baseY + thick + size.height * 0.03f
         )
     )
@@ -477,9 +672,9 @@ private fun DrawScope.drawSnowBackdrop(t: Float) {
         )
     }
     // Icicles hanging from the top edge, tips glinting now and then.
-    for (i in 0 until 15) {
-        val x = (i + 0.25f + hash01(i, 207) * 0.5f) / 15f * size.width
-        val len = size.height * (0.025f + hash01(i, 208) * 0.055f)
+    for (i in 0 until 11) {
+        val x = (i + 0.25f + hash01(i, 207) * 0.5f) / 11f * size.width
+        val len = size.height * (0.018f + hash01(i, 208) * 0.038f)
         drawIcicle(x, -2f, len, size.width * (0.016f + hash01(i, 209) * 0.012f))
         val glint = (sin(t * 1.5f + i * 2.9f) - 0.86f) / 0.14f
         if (glint > 0f) {
@@ -597,7 +792,7 @@ private fun DrawScope.drawNatureBackdrop(t: Float) {
         drawLeaf(
             Offset(xFrac * size.width + sway, yFrac * size.height),
             len, angle,
-            Color(0xFF8BD17C).copy(alpha = 0.35f + hash01(i, 35) * 0.3f)
+            Color(0xFF6FB85E).copy(alpha = 0.45f + hash01(i, 35) * 0.3f)
         )
     }
 }
@@ -643,13 +838,24 @@ private fun DrawScope.drawCloudBackdrop(t: Float) {
             startY = 0f, endY = size.height
         )
     )
+    // Sun glow behind disc + soft rainbow.
+    val sunC = Offset(size.width * 0.82f, size.height * 0.14f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFE9A8).copy(alpha = 0.55f), Color(0xFFFFE9A8).copy(alpha = 0f)), center = sunC, radius = size.width * 0.34f), size.width * 0.34f, sunC)
+    drawCircle(Color(0xFFFFF3C2), size.minDimension * 0.062f, sunC)
+    val rainbowCols = listOf(Color(0xFFF7B8D0), Color(0xFFFBD9A8), Color(0xFFF9F3B8), Color(0xFFB8E6C9), Color(0xFFA8D8F8))
+    for ((i, col) in rainbowCols.withIndex()) {
+        val r = size.width * (0.42f - i * 0.028f)
+        drawArc(col.copy(alpha = 0.42f), startAngle = 180f, sweepAngle = 180f, useCenter = false,
+            topLeft = Offset(size.width * 0.18f - r, size.height * 0.42f - r), size = Size(r * 2, r * 2),
+            style = Stroke(width = size.width * 0.026f, cap = StrokeCap.Round))
+    }
     // Drifting clouds at a few depths.
     for (i in 0 until 8) {
         val speed = 0.004f + hash01(i, 41) * 0.008f
         val xFrac = ((hash01(i, 42) + t * speed) % 1.3f) - 0.15f
         val yFrac = 0.06f + hash01(i, 43) * 0.8f
         val w = size.width * (0.28f + hash01(i, 44) * 0.34f)
-        val alpha = 0.45f + hash01(i, 45) * 0.4f
+        val alpha = 0.62f + hash01(i, 45) * 0.34f
         drawCloudBlob(Offset(xFrac * size.width, yFrac * size.height), w, Color.White.copy(alpha = alpha))
     }
     // Twinkling sparkles.
@@ -672,6 +878,14 @@ private fun DrawScope.drawFrutigerBackdrop(t: Float) {
             startY = 0f, endY = size.height
         )
     )
+    val sunC = Offset(size.width * 0.84f, size.height * 0.13f)
+    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF3C2).copy(alpha = 0.60f), Color(0xFFFFF3C2).copy(alpha = 0f)), center = sunC, radius = size.width * 0.36f), size.width * 0.36f, sunC)
+    drawCircle(Color(0xFFFFF8D6), size.minDimension * 0.060f, sunC)
+    for (i in 0 until 5) {
+        val u = ((hash01(i, 4161) + t * 0.007f) % 1.3f) - 0.15f
+        drawCloudBlob(Offset(u * size.width, size.height * (0.08f + hash01(i, 4162) * 0.30f)),
+            size.width * (0.26f + hash01(i, 4163) * 0.18f), Color.White.copy(alpha = 0.88f))
+    }
     // Diagonal light rays.
     for (i in 0 until 4) {
         val x0 = size.width * (0.08f + i * 0.26f)
@@ -1189,7 +1403,7 @@ private fun DrawScope.drawHeart(center: Offset, s: Float, color: Color) {
 /** Rotating lollipop swirl (candy pie slices). */
 private fun DrawScope.drawCandySwirl(center: Offset, radius: Float, t: Float) {
     val colors = listOf(
-        Color(0xFFF27EA9).copy(alpha = 0.50f),
+        Color(0xFFE5568C).copy(alpha = 0.50f),
         Color.White.copy(alpha = 0.65f),
         Color(0xFF8FB8F5).copy(alpha = 0.50f)
     )
@@ -1203,7 +1417,7 @@ private fun DrawScope.drawCandySwirl(center: Offset, radius: Float, t: Float) {
         }
     }
     drawCircle(Color.White.copy(alpha = 0.9f), radius * 0.30f, center)
-    drawCircle(Color(0xFFF27EA9).copy(alpha = 0.55f), radius * 0.30f, center, style = Stroke(width = 1.5f))
+    drawCircle(Color(0xFFE5568C).copy(alpha = 0.55f), radius * 0.30f, center, style = Stroke(width = 1.5f))
 }
 
 private fun DrawScope.drawCottonCandyBar(t: Float, prog: Float) {
@@ -1220,13 +1434,13 @@ private fun DrawScope.drawCottonCandyBar(t: Float, prog: Float) {
         drawHeart(
             Offset((0.14f + hash01(i, 313) * 0.72f) * size.width + sway, yFrac * size.height),
             size.height * (0.13f + hash01(i, 314) * 0.08f),
-            Color(0xFFF27EA9).copy(alpha = 0.50f * fade)
+            Color(0xFFE5568C).copy(alpha = 0.50f * fade)
         )
     }
     drawBarProgress(
-        prog, Color(0xFFF27EA9).copy(alpha = 0.25f),
-        Brush.horizontalGradient(listOf(Color(0xFF8FB8F5), Color(0xFFF27EA9))),
-        thumbColor = Color.White, thumbRim = Color(0xFFF27EA9)
+        prog, Color(0xFFE5568C).copy(alpha = 0.25f),
+        Brush.horizontalGradient(listOf(Color(0xFF8FB8F5), Color(0xFFE5568C))),
+        thumbColor = Color.White, thumbRim = Color(0xFFE5568C)
     )
 }
 
@@ -1286,9 +1500,9 @@ private fun DrawScope.drawMatchaBar(t: Float, prog: Float) {
         )
     }
     drawBarProgress(
-        prog, Color(0xFF6A9A5B).copy(alpha = 0.25f),
-        Brush.horizontalGradient(listOf(Color(0xFFA8C686), Color(0xFF6A9A5B))),
-        thumbColor = Color.White, thumbRim = Color(0xFF6A9A5B)
+        prog, Color(0xFF4F7D3A).copy(alpha = 0.25f),
+        Brush.horizontalGradient(listOf(Color(0xFFA8C686), Color(0xFF4F7D3A))),
+        thumbColor = Color.White, thumbRim = Color(0xFF4F7D3A)
     )
 }
 
@@ -1497,9 +1711,9 @@ private fun DrawScope.drawSnowBar(t: Float, prog: Float) {
         }
     }
     drawBarProgress(
-        prog, Color(0xFF2E6FD8).copy(alpha = 0.22f),
-        Brush.horizontalGradient(listOf(Color(0xFF7FB2E5), Color(0xFF2E6FD8))),
-        thumbColor = Color.White, thumbRim = Color(0xFF2E6FD8)
+        prog, Color(0xFF2563C4).copy(alpha = 0.22f),
+        Brush.horizontalGradient(listOf(Color(0xFF7FB2E5), Color(0xFF2563C4))),
+        thumbColor = Color.White, thumbRim = Color(0xFF2563C4)
     )
 }
 
@@ -1584,7 +1798,7 @@ private fun DrawScope.drawCloudBar(t: Float, prog: Float) {
     }
     drawBarProgress(
         prog, Color(0xFF7FB2E5).copy(alpha = 0.28f),
-        Brush.horizontalGradient(listOf(Color(0xFFF7B8D0), Color(0xFF7FB2E5))),
+        Brush.horizontalGradient(listOf(Color(0xFFF7B8D0), Color(0xFF4A86C8))),
         thumbColor = Color.White, thumbRim = Color(0xFFF7B8D0)
     )
 }
@@ -1649,8 +1863,8 @@ private fun DrawScope.drawFrutigerBar(t: Float, prog: Float) {
         cornerRadius = CornerRadius(size.height * 0.17f, size.height * 0.17f)
     )
     drawBarProgress(
-        prog, Color(0xFF0FA3C8).copy(alpha = 0.25f),
-        Brush.horizontalGradient(listOf(Color(0xFF5FD4F2), Color(0xFF0FA3C8))),
+        prog, Color(0xFF0A7FA8).copy(alpha = 0.25f),
+        Brush.horizontalGradient(listOf(Color(0xFF5FD4F2), Color(0xFF0A7FA8))),
         thumbColor = null
     )
     // Bubble thumb on the progress line.
@@ -1890,7 +2104,7 @@ private fun DrawScope.drawGalaxyBackdrop(t: Float) {
     )
     // Drifting nebula clouds.
     val nebula = listOf(
-        Color(0xFFF27EA9), Color(0xFF8B5CF6), Color(0xFF4D8DFF),
+        Color(0xFFE5568C), Color(0xFF8B5CF6), Color(0xFF4D8DFF),
         Color(0xFFB537F2), Color(0xFFF2C879), Color(0xFF5EEAD4)
     )
     for (i in nebula.indices) {
@@ -2121,7 +2335,7 @@ private fun DrawScope.drawRainyBackdrop(t: Float) {
 
 private fun DrawScope.drawGalaxyBar(t: Float, prog: Float) {
     barGradient(Color(0xFF241B52), Color(0xFF14102E))
-    val nebula = listOf(Color(0xFFF27EA9), Color(0xFF8B5CF6), Color(0xFF4D8DFF))
+    val nebula = listOf(Color(0xFFE5568C), Color(0xFF8B5CF6), Color(0xFF4D8DFF))
     for (i in nebula.indices) {
         val cx = size.width * (0.18f + i * 0.32f) + sin(t * 0.3f + i * 2f) * size.width * 0.02f
         val cy = size.height * (0.4f + 0.2f * sin(t * 0.25f + i * 2.7f))
@@ -2169,8 +2383,8 @@ private fun DrawScope.drawSakuraBar(t: Float, prog: Float) {
         )
     }
     drawBarProgress(
-        prog, Color(0xFFD96C85).copy(alpha = 0.25f),
-        Brush.horizontalGradient(listOf(Color(0xFFF4C6D4), Color(0xFFD96C85))),
+        prog, Color(0xFFC44A68).copy(alpha = 0.25f),
+        Brush.horizontalGradient(listOf(Color(0xFFF4C6D4), Color(0xFFC44A68))),
         thumbColor = null
     )
     // Petal thumb, gently tumbling.
@@ -2315,18 +2529,18 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
             drawCircle(Color.White, 2.4.dp.toPx(), Offset(px, cy))
         }
         AppThemeId.COTTON_CANDY -> {
-            track(Color(0xFFF27EA9).copy(alpha = 0.25f))
-            played(grad(Color(0xFF8FB8F5), Color(0xFFF27EA9)))
+            track(Color(0xFFE5568C).copy(alpha = 0.25f))
+            played(grad(Color(0xFF8FB8F5), Color(0xFFE5568C)))
             // Hearts rising off the thumb.
             for (i in 0 until 3) {
                 val u = (t * 0.45f + i / 3f) % 1f
                 drawHeart(
                     Offset(px + sin(u * 9f + i * 2f) * 7.dp.toPx(), cy - u * size.height * 0.42f),
                     9.dp.toPx() * (1f - u * 0.4f),
-                    Color(0xFFF27EA9).copy(alpha = 0.75f * (1f - u))
+                    Color(0xFFE5568C).copy(alpha = 0.75f * (1f - u))
                 )
             }
-            drawHeart(Offset(px, cy), 15.dp.toPx(), Color(0xFFF27EA9))
+            drawHeart(Offset(px, cy), 15.dp.toPx(), Color(0xFFE5568C))
             drawHeart(Offset(px - 2.dp.toPx(), cy - 2.dp.toPx()), 6.dp.toPx(), Color.White.copy(alpha = 0.75f))
         }
         AppThemeId.MIDNIGHT -> {
@@ -2346,7 +2560,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
         }
         AppThemeId.MATCHA, AppThemeId.NATURE -> {
             val nature = themeId == AppThemeId.NATURE
-            val vine = if (nature) Color(0xFF8BD17C) else Color(0xFF6A9A5B)
+            val vine = if (nature) Color(0xFF8BD17C) else Color(0xFF4F7D3A)
             val leafA = if (nature) Color(0xFF7FB069) else Color(0xFF8FB573)
             val leafB = if (nature) Color(0xFFA8C686) else Color(0xFFA8C686)
             track(vine.copy(alpha = 0.30f))
@@ -2464,7 +2678,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
         }
         AppThemeId.SNOW -> {
             track(Color(0xFF7FB2E5).copy(alpha = 0.35f))
-            played(grad(Color(0xFFBFE0FF), Color(0xFF2E6FD8)))
+            played(grad(Color(0xFFBFE0FF), Color(0xFF2563C4)))
             // Snow piling along the played part.
             val piles = (prog * 16).toInt()
             for (i in 0 until piles) {
@@ -2534,7 +2748,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
             )
             if (prog > 0.001f) {
                 drawRoundRect(
-                    grad(Color(0xFF35D0F5), Color(0xFF0FA3C8)),
+                    grad(Color(0xFF35D0F5), Color(0xFF0A7FA8)),
                     topLeft = Offset(x0, cy - barH / 2),
                     size = Size((x1 - x0) * prog, barH),
                     cornerRadius = CornerRadius(barH / 2, barH / 2)
@@ -2581,7 +2795,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
         }
         AppThemeId.SAKURA -> {
             track(Color(0xFFD96C85).copy(alpha = 0.28f))
-            played(grad(Color(0xFFF4C6D4), Color(0xFFD96C85)))
+            played(grad(Color(0xFFF4C6D4), Color(0xFFC44A68)))
             // Petals drifting off the thumb, trailing behind.
             for (i in 0 until 4) {
                 val u = (t * 0.4f + i / 4f) % 1f
@@ -2659,8 +2873,8 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
             drawCircle(Color(0xFFF2B25C).copy(alpha = 0.85f), 2.2.dp.toPx(), Offset(px, cy))
         }
         AppThemeId.COZY_CAFE -> {
-            track(Color(0xFFB07A45).copy(alpha = 0.30f))
-            played(grad(Color(0xFFD9A05B), Color(0xFFB07A45)))
+            track(Color(0xFF96602F).copy(alpha = 0.30f))
+            played(grad(Color(0xFFD9A05B), Color(0xFF96602F)))
             // Foam dots along the played part.
             for (i in 0 until 12) {
                 val fx = hash01(i, 2101)
@@ -2845,7 +3059,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
             // dancing on the played part, droplet thumb with a leaf.
             val riverH = 11.dp.toPx()
             drawRoundRect(
-                Color(0xFF12A5B4).copy(alpha = 0.22f),
+                Color(0xFF0A7D8C).copy(alpha = 0.22f),
                 topLeft = Offset(x0, cy - riverH / 2), size = Size(x1 - x0, riverH),
                 cornerRadius = CornerRadius(riverH / 2, riverH / 2)
             )
@@ -2921,7 +3135,7 @@ fun DrawScope.drawThemedSeek(themeId: AppThemeId, p: Palette, t: Float, shown: F
             val u = (t * 0.07f) % 1.25f - 0.12f
             drawCloudBlob(
                 Offset(x0 + (x1 - x0) * u, cy - 9.dp.toPx()),
-                44.dp.toPx(), Color(0xFF3A4070).copy(alpha = 0.65f)
+                44.dp.toPx(), Color(0xFF454B85).copy(alpha = 0.65f)
             )
             // Phase thumb grows with progress.
             drawMoonPhase(Offset(px, cy), 11.dp.toPx(), phase = prog)
@@ -2968,7 +3182,7 @@ fun DrawScope.drawCoffeeCup(center: Offset, s: Float, t: Float, steamAlpha: Floa
             )
         }
         drawPath(
-            steam, Color(0xFFB07A45).copy(alpha = 0.45f * steamAlpha),
+            steam, Color(0xFF7A4A22).copy(alpha = 0.62f * steamAlpha),
             style = Stroke(width = s * 0.045f, cap = StrokeCap.Round)
         )
     }
@@ -2994,7 +3208,7 @@ fun DrawScope.drawCoffeeCup(center: Offset, s: Float, t: Float, steamAlpha: Floa
         close()
     }
     drawPath(body, Color(0xFFFFFAF2))
-    drawPath(body, Color(0xFFB07A45), style = Stroke(width = s * 0.035f))
+    drawPath(body, Color(0xFF96602F), style = Stroke(width = s * 0.035f))
     // Coffee surface + latte heart.
     drawOval(
         Color(0xFF8A5A30),
@@ -3007,6 +3221,16 @@ fun DrawScope.drawCoffeeCup(center: Offset, s: Float, t: Float, steamAlpha: Floa
         size = Size(s * 0.72f, s * 0.15f)
     )
     drawHeart(Offset(center.x, center.y - s * 0.30f), s * 0.16f, Color(0xFFF3E4D0))
+    // Saucer + coffee beans.
+    drawOval(Color(0xFFF3E4D0), topLeft = Offset(center.x - s * 0.58f, center.y + s * 0.34f), size = Size(s * 1.16f, s * 0.18f))
+    drawOval(Color(0xFF96602F).copy(alpha = 0.55f), topLeft = Offset(center.x - s * 0.58f, center.y + s * 0.34f), size = Size(s * 1.16f, s * 0.18f), style = Stroke(width = s * 0.025f))
+    for ((dx, rot) in listOf(-0.42f to -24f, 0.40f to 28f)) {
+        val bc = Offset(center.x + dx * s, center.y + s * 0.43f)
+        rotate(rot, bc) {
+            drawOval(Color(0xFF6B4238), topLeft = Offset(bc.x - s * 0.07f, bc.y - s * 0.045f), size = Size(s * 0.14f, s * 0.09f))
+            drawLine(Color(0xFF3A2412), Offset(bc.x - s * 0.055f, bc.y), Offset(bc.x + s * 0.055f, bc.y), s * 0.018f, StrokeCap.Round)
+        }
+    }
 }
 
 /** One swag of Edison string lights across the width at [yBase]. */
@@ -3034,7 +3258,7 @@ fun DrawScope.drawStringLights(yBase: Float, t: Float, sag: Float, bulbs: Int, s
             ), r * 3.2f, bulbC
         )
         drawCircle(Color(0xFFFFD9A0).copy(alpha = 0.95f * glow), r, bulbC)
-        drawCircle(Color(0xFFB07A45), r * 0.42f, Offset(x, y + sag * 0.22f))
+        drawCircle(Color(0xFF96602F), r * 0.42f, Offset(x, y + sag * 0.22f))
     }
 }
 
@@ -3069,9 +3293,28 @@ private fun DrawScope.drawCafeBackdrop(t: Float) {
             size.width * (0.03f + u * 0.05f), Offset(x, y)
         )
     }
+    // Arched glowing café window + hanging plant + sill.
+    val winW = size.width * 0.46f; val winH = size.height * 0.34f
+    val winX = size.width * 0.5f - winW / 2; val winY = size.height * 0.16f
+    val win = Path().apply {
+        moveTo(winX, winY + winH); lineTo(winX, winY + winW / 2)
+        quadraticBezierTo(winX, winY, winX + winW / 2, winY)
+        quadraticBezierTo(winX + winW, winY, winX + winW, winY + winW / 2)
+        lineTo(winX + winW, winY + winH); close()
+    }
+    drawPath(win, Brush.verticalGradient(listOf(Color(0xFFFFE9C4), Color(0xFFF7CFA0)), startY = winY, endY = winY + winH))
+    clipPath(win) {
+        drawCircle(Color(0xFFFFF3C2).copy(alpha = 0.85f), winW * 0.16f, Offset(winX + winW * 0.72f, winY + winH * 0.30f))
+        drawCloudBlob(Offset(winX + winW * 0.30f + sin(t * 0.3f) * 6f, winY + winH * 0.42f), winW * 0.52f, Color.White.copy(alpha = 0.75f))
+        drawLine(Color(0xFF96602F).copy(alpha = 0.55f), Offset(winX + winW / 2, winY), Offset(winX + winW / 2, winY + winH), 4f)
+        drawLine(Color(0xFF96602F).copy(alpha = 0.45f), Offset(winX, winY + winH * 0.55f), Offset(winX + winW, winY + winH * 0.55f), 3.5f)
+    }
+    drawPath(win, Color(0xFF96602F), style = Stroke(width = 5f))
+    drawRoundRect(Color(0xFF8A5A30), topLeft = Offset(winX - 10f, winY + winH), size = Size(winW + 20f, 10f), cornerRadius = CornerRadius(5f, 5f))
+    drawLeafSprig(Offset(size.width * 0.08f, size.height * 0.10f), size.width * 0.30f, mirror = false)
     // Wooden counter along the bottom.
     val counterY = size.height * 0.965f
-    drawRect(Color(0xFFB07A45), topLeft = Offset(0f, counterY), size = Size(size.width, size.height - counterY))
+    drawRect(Color(0xFF96602F), topLeft = Offset(0f, counterY), size = Size(size.width, size.height - counterY))
     drawRect(Color(0xFF8A5A30), topLeft = Offset(0f, counterY), size = Size(size.width, 3f))
     for (i in 0 until 6) {
         val y = counterY + (size.height - counterY) * (0.25f + i * 0.14f)
@@ -3172,7 +3415,7 @@ fun DrawScope.drawPixelHero(cx: Float, groundY: Float, px: Float, t: Float) {
         ".KKK..KKK."
     )
     val colors = mapOf(
-        'B' to Color(0xFF2E6FD8), 'S' to Color(0xFFF2C79B), 'E' to Color(0xFF1B1B2E),
+        'B' to Color(0xFF2563C4), 'S' to Color(0xFFF2C79B), 'E' to Color(0xFF1B1B2E),
         'O' to Color(0xFFFF8A3D), 'T' to Color(0xFFF2C79B), 'G' to Color(0xFF2E9E4F),
         'P' to Color(0xFF4A4A7A), 'K' to Color(0xFF6B4A2A)
     )
@@ -3334,6 +3577,10 @@ private fun DrawScope.drawV8Backdrop(t: Float) {
             startY = size.height * 0.7f, endY = size.height
         )
     )
+    // Large ghost tachometer behind content.
+    drawTachDial(Offset(size.width * 0.5f, size.height * 0.42f), size.minDimension * 0.42f,
+        rev = 0.42f + 0.28f * (0.5f + 0.5f * sin(t * 0.7f)), t = t)
+    drawCircle(Color(0xFF17181C).copy(alpha = 0.55f), size.minDimension * 0.42f, Offset(size.width * 0.5f, size.height * 0.42f))
     // Ember particles rising.
     for (i in 0 until 26) {
         val speed = 0.06f + hash01(i, 1701) * 0.10f
@@ -3392,15 +3639,21 @@ fun DrawScope.drawRadar(center: Offset, r: Float, t: Float) {
 /** Dancing EQ bars in a box. */
 fun DrawScope.drawEqBars(x: Float, yBase: Float, width: Float, height: Float, t: Float, bars: Int, seed: Int) {
     val bw = width / bars
+    val segH = height / 9f
     for (i in 0 until bars) {
         val level = 0.25f + 0.75f * (0.5f + 0.5f * sin(t * (2.2f + hash01(i, seed) * 3.4f) + i * 1.9f))
-        val h = height * level
-        val color = when {
-            level > 0.85f -> Color(0xFFF2A93B)
-            level > 0.6f -> Color(0xFF35D0F5)
-            else -> Color(0xFF3DDC84)
+        val litSegs = (level * 9f).toInt().coerceIn(1, 9)
+        for (seg in 0 until litSegs) {
+            val frac = (seg + 1) / 9f
+            val color = when {
+                frac > 0.85f -> Color(0xFFF2A93B)
+                frac > 0.6f -> Color(0xFF35D0F5)
+                else -> Color(0xFF3DDC84)
+            }
+            drawRect(color.copy(alpha = 0.92f),
+                topLeft = Offset(x + i * bw + bw * 0.16f, yBase - (seg + 1) * segH + segH * 0.16f),
+                size = Size(bw * 0.68f, segH * 0.68f))
         }
-        drawRect(color.copy(alpha = 0.9f), topLeft = Offset(x + i * bw + bw * 0.16f, yBase - h), size = Size(bw * 0.68f, h))
     }
 }
 
@@ -3453,6 +3706,19 @@ private fun DrawScope.drawCommandBackdrop(t: Float) {
             drawCircle(Color(0xFF35D0F5).copy(alpha = 0.40f * tw), 1.8f, Offset(x, y))
         }
     }
+    // Faint monitor panels with scrolling readout bars.
+    for (side in intArrayOf(-1, 1)) {
+        val px = if (side < 0) size.width * 0.045f else size.width * 0.735f
+        val pw = size.width * 0.22f; val py = size.height * 0.30f; val ph = size.height * 0.34f
+        drawRoundRect(Color(0xFF35D0F5).copy(alpha = 0.06f), topLeft = Offset(px, py), size = Size(pw, ph), cornerRadius = CornerRadius(10f, 10f))
+        drawRoundRect(Color(0xFF35D0F5).copy(alpha = 0.28f), topLeft = Offset(px, py), size = Size(pw, ph), cornerRadius = CornerRadius(10f, 10f), style = Stroke(width = 1.4f))
+        for (row in 0 until 9) {
+            val u = ((t * 0.10f + row / 9f + if (side < 0) 0f else 0.37f) % 1f)
+            val bw = pw * (0.28f + hash01(row, 4171 + side) * 0.58f)
+            drawRoundRect((if (row % 3 == 0) Color(0xFF3DDC84) else Color(0xFF35D0F5)).copy(alpha = 0.34f * sin(u * PI.toFloat())),
+                topLeft = Offset(px + pw * 0.10f, py + ph * u), size = Size(bw, 5f), cornerRadius = CornerRadius(2.5f, 2.5f))
+        }
+    }
     // Radar scope, top-right.
     drawRadar(Offset(size.width * 0.86f, size.height * 0.115f), size.width * 0.105f, t)
     // Status lights blinking down the left edge.
@@ -3476,14 +3742,14 @@ private fun DrawScope.drawCafeBar(t: Float, prog: Float) {
     drawStringLights(-size.height * 0.06f, t, size.height * 0.16f, bulbs = 7, seed = 2001)
     drawCoffeeCup(Offset(size.width * 0.945f, size.height * 0.52f), size.height * 0.52f, t, steamAlpha = 0.9f)
     drawBarProgress(
-        prog, Color(0xFFB07A45).copy(alpha = 0.28f),
-        Brush.horizontalGradient(listOf(Color(0xFFD9A05B), Color(0xFFB07A45))),
+        prog, Color(0xFF96602F).copy(alpha = 0.28f),
+        Brush.horizontalGradient(listOf(Color(0xFFD9A05B), Color(0xFF96602F))),
         thumbColor = null
     )
     val x0 = 16.dp.toPx()
     val x1 = size.width - 16.dp.toPx()
     val thumb = Offset(x0 + (x1 - x0) * prog, size.height - 6.5.dp.toPx())
-    drawCircle(Color(0xFFB07A45), 5.5.dp.toPx(), thumb)
+    drawCircle(Color(0xFF96602F), 5.5.dp.toPx(), thumb)
     drawHeart(thumb, 5.dp.toPx(), Color(0xFFF3E4D0))
 }
 
@@ -3736,7 +4002,7 @@ private fun DrawScope.drawAquaBackdrop(t: Float) {
         val u = (t * (0.045f + hash01(k, 2221) * 0.05f) + hash01(k, 2222)) % 1f
         val bx = hash01(k, 2223) * size.width + sin(t * 1.4f + k * 2.3f) * size.width * 0.008f
         val by = size.height * (1f - u)
-        drawBubble(Offset(bx, by), size.width * (0.008f + hash01(k, 2224) * 0.020f), alpha = 0.5f * sin(u * PI.toFloat()))
+        drawBubble(Offset(bx, by), size.width * (0.006f + hash01(k, 2224) * 0.014f), alpha = 0.55f * sin(u * PI.toFloat()))
     }
     // Brushed-metal dock shelf along the bottom.
     val dockY = size.height * 0.955f
@@ -3752,38 +4018,26 @@ private fun DrawScope.drawAquaBackdrop(t: Float) {
 
 private fun DrawScope.drawMetroBackdrop(t: Float) {
     drawRect(Color(0xFF101014))
-    // Faint tile grid.
+    val colors = listOf(Color(0xFF00A8E8), Color(0xFFE83E8C), Color(0xFF8BD12E), Color(0xFFF2A93B), Color(0xFF7B4DE8), Color(0xFF00B8A8))
     val tile = size.width / 4f
-    var gx = tile
-    while (gx < size.width) {
-        drawLine(Color.White.copy(alpha = 0.05f), Offset(gx, 0f), Offset(gx, size.height), 2f)
-        gx += tile
-    }
-    var gy = tile
-    while (gy < size.height) {
-        drawLine(Color.White.copy(alpha = 0.05f), Offset(0f, gy), Offset(size.width, gy), 2f)
-        gy += tile
-    }
-    // Bold flat tiles peeking from the edges, one flipping at a time.
-    val colors = listOf(Color(0xFF00A8E8), Color(0xFFE83E8C), Color(0xFF8BD12E), Color(0xFFF2A93B), Color(0xFF7B4DE8))
-    val spots = listOf(
-        Triple(-0.06f, 0.10f, 0.30f), Triple(0.84f, 0.30f, 0.24f),
-        Triple(-0.04f, 0.55f, 0.22f), Triple(0.88f, 0.72f, 0.26f),
-        Triple(0.70f, -0.05f, 0.20f)
-    )
-    for ((idx, spot) in spots.withIndex()) {
-        val (fx, fy, fs) = spot
-        val s = size.width * fs
-        // Live-tile flip: scaleX oscillates through zero periodically.
-        val cycle = (t * 0.14f + idx * 0.23f) % 1f
-        val flip = if (cycle < 0.16f) kotlin.math.abs(cos(cycle / 0.16f * PI.toFloat())) else 1f
-        val w = s * flip.coerceAtLeast(0.04f)
-        val x = size.width * fx + (s - w) / 2
-        drawRect(colors[idx % colors.size].copy(alpha = 0.85f), topLeft = Offset(x, size.height * fy), size = Size(w, s))
-        if (flip > 0.5f) {
-            // EQ glyph inside the tile.
-            drawEqBars(x + w * 0.18f, size.height * fy + s * 0.82f, w * 0.64f, s * 0.45f, t, bars = 5, seed = 2301 + idx)
+    val gap = tile * 0.045f
+    var row = 0
+    var y = gap
+    while (y < size.height) {
+        for (col in 0 until 4) {
+            val idx = row * 4 + col
+            if (hash01(idx, 4181) < 0.42f) continue
+            val x = col * tile + gap
+            val cycle = (t * 0.10f + idx * 0.17f) % 1f
+            val flip = if (cycle < 0.14f) 0.18f + 0.82f * kotlin.math.abs(cos(cycle / 0.14f * PI.toFloat())) else 1f
+            val w = (tile - gap * 2) * flip
+            val xx = x + ((tile - gap * 2) - w) / 2
+            drawRect(colors[idx % colors.size].copy(alpha = 0.30f), topLeft = Offset(xx, y), size = Size(w, tile - gap * 2))
+            if (flip > 0.55f && idx % 5 == 0) {
+                drawEqBars(xx + w * 0.16f, y + tile * 0.80f, w * 0.68f, tile * 0.42f, t, bars = 5, seed = 2301 + idx)
+            }
         }
+        y += tile; row++
     }
 }
 
@@ -3809,11 +4063,11 @@ fun DrawScope.drawAuroraRibbons(t: Float, topFrac: Float, heightFrac: Float) {
         }
         // Soft curtain glow under the bright core line.
         drawPath(
-            path, color.copy(alpha = alpha * 0.55f),
+            path, color.copy(alpha = alpha * 0.72f),
             style = Stroke(width = size.height * heightFrac * 0.16f, cap = StrokeCap.Round)
         )
         drawPath(
-            path, Color.White.copy(alpha = alpha * 0.8f),
+            path, Color.White.copy(alpha = alpha * 0.45f),
             style = Stroke(width = 2.2f, cap = StrokeCap.Round)
         )
     }
@@ -3881,7 +4135,7 @@ private fun DrawScope.drawMetroBar(t: Float, prog: Float) {
         val s = size.height * 0.34f
         val cycle = (t * 0.16f + i * 0.31f) % 1f
         val flip = if (cycle < 0.18f) kotlin.math.abs(cos(cycle / 0.18f * PI.toFloat())) else 1f
-        val w = s * flip.coerceAtLeast(0.05f)
+        val w = s * flip.coerceAtLeast(0.18f)
         val x = size.width * (0.80f + i * 0.065f) + (s - w) / 2
         drawRect(colors[i], topLeft = Offset(x, size.height * 0.10f), size = Size(w, s))
     }
@@ -4010,9 +4264,9 @@ private fun DrawScope.drawMountainBackdrop(t: Float) {
         )
     }
     // Peaks.
-    drawMountainPeak(Offset(size.width * 0.16f, size.height * 0.30f), size.width * 0.30f, t)
-    drawMountainPeak(Offset(size.width * 0.86f, size.height * 0.27f), size.width * 0.34f, t)
-    drawMountainPeak(Offset(size.width * 0.52f, size.height * 0.34f), size.width * 0.26f, t)
+    drawMountainPeak(Offset(size.width * 0.16f, size.height * 0.33f), size.width * 0.26f, t)
+    drawMountainPeak(Offset(size.width * 0.86f, size.height * 0.30f), size.width * 0.29f, t)
+    drawMountainPeak(Offset(size.width * 0.52f, size.height * 0.36f), size.width * 0.22f, t)
     // Pine valley banks.
     drawRect(
         Brush.verticalGradient(
@@ -4027,7 +4281,7 @@ private fun DrawScope.drawMountainBackdrop(t: Float) {
         if (x > size.width * 0.36f && x < size.width * 0.64f) continue // river gap
         drawPine(
             x, size.height * (0.55f + hash01(i, 2812) * 0.16f),
-            size.height * (0.07f + hash01(i, 2813) * 0.06f),
+            size.height * (0.055f + hash01(i, 2813) * 0.045f),
             Color(0xFF17452F), snowAlpha = 0.35f
         )
     }
@@ -4065,7 +4319,7 @@ private fun DrawScope.drawMountainBackdrop(t: Float) {
     for (i in 0 until 4) {
         val u = (t * 0.02f + hash01(i, 2841)) % 1.2f - 0.1f
         drawOval(
-            Color.White.copy(alpha = 0.16f),
+            Color.White.copy(alpha = 0.10f),
             topLeft = Offset(u * size.width, size.height * (0.48f + hash01(i, 2842) * 0.30f)),
             size = Size(size.width * 0.42f, size.height * 0.035f)
         )
@@ -4092,7 +4346,7 @@ private fun DrawScope.drawMountainBar(t: Float, prog: Float) {
     val y = size.height - 7.dp.toPx()
     val x0 = 14.dp.toPx()
     val x1 = size.width - 14.dp.toPx()
-    drawLine(Color(0xFF12A5B4).copy(alpha = 0.25f), Offset(x0, y), Offset(x1, y), 7.dp.toPx(), StrokeCap.Round)
+    drawLine(Color(0xFF0A7D8C).copy(alpha = 0.25f), Offset(x0, y), Offset(x1, y), 7.dp.toPx(), StrokeCap.Round)
     if (prog > 0.001f) {
         drawLine(
             Brush.horizontalGradient(listOf(Color(0xFF7FE3DC), Color(0xFF0E8FA8)), startX = x0, endX = x1),
@@ -4289,7 +4543,7 @@ private fun DrawScope.drawMoonlightBackdrop(t: Float) {
         drawCloudBlob(
             Offset(u * size.width, size.height * (0.10f + hash01(i, 3913) * 0.22f)),
             size.width * (0.34f + hash01(i, 3914) * 0.20f),
-            Color(0xFF3A4070).copy(alpha = 0.72f)
+            Color(0xFF454B85).copy(alpha = 0.72f)
         )
     }
     drawShootingStar(t, 0.10f, 0.7f, 0.30f)
@@ -4341,7 +4595,7 @@ private fun DrawScope.drawMoonlightBar(t: Float, prog: Float) {
     val u = (t * 0.05f) % 1.3f - 0.15f
     drawCloudBlob(
         Offset(u * size.width, size.height * 0.30f),
-        size.width * 0.20f, Color(0xFF3A4070).copy(alpha = 0.75f)
+        size.width * 0.20f, Color(0xFF454B85).copy(alpha = 0.75f)
     )
     // Moon-phases progress: little moons filling along the track.
     val y = size.height - 7.dp.toPx()
@@ -4384,35 +4638,35 @@ class PalsCfg(
 
 fun palsCfg(kind: PalsKind): PalsCfg = when (kind) {
     PalsKind.CHIIKAWA -> PalsCfg(
-        EarKind.ROUND, Color.White, Color(0xFFF7C3D4), Color(0xFFE56B9A),
+        EarKind.ROUND, Color.White, Color(0xFFF7C3D4), Color(0xFFD64A80),
         Color(0xFFE8D8DC), Color(0xFFF7A8C4),
         listOf(Color(0xFFFFF9F0), Color(0xFFFFF3E8), Color(0xFFFFE9EE)),
         listOf(Color(0xFFA8DDC2), Color(0xFF8FD0C5)),
         Color(0xFFFFFDF9), Color(0xFFFFE9EE)
     )
     PalsKind.HACHIWARE -> PalsCfg(
-        EarKind.POINTY, Color(0xFF7AA8E8), Color(0xFFDCEBFB), Color(0xFF4A7FD6),
+        EarKind.POINTY, Color(0xFF7AA8E8), Color(0xFFDCEBFB), Color(0xFF3A6CC2),
         Color(0xFFD8E2F0), Color(0xFFF2B8C8),
         listOf(Color(0xFFDCEBFB), Color(0xFFEEF4FD), Color(0xFFFDF6E3)),
         listOf(Color(0xFF8FB8F5), Color(0xFF7AA8E8)),
         Color(0xFFFFFFFF), Color(0xFFDCEBFB)
     )
     PalsKind.USAGI -> PalsCfg(
-        EarKind.LONG, Color(0xFFFFF6C8), Color(0xFFF7C3A8), Color(0xFFE89B1C),
+        EarKind.LONG, Color(0xFFFFF6C8), Color(0xFFF7C3A8), Color(0xFFC47A08),
         Color(0xFFEADFC4), Color(0xFFF2A86B),
         listOf(Color(0xFFFFFDF0), Color(0xFFFFF6DA), Color(0xFFFFE9C4)),
-        listOf(Color(0xFFF2C84B), Color(0xFFE89B1C)),
+        listOf(Color(0xFFF2C84B), Color(0xFFD98E14)),
         Color(0xFFFFFDF4), Color(0xFFFFEFC4)
     )
     PalsKind.MOMONGA -> PalsCfg(
-        EarKind.ROUND, Color.White, Color(0xFFE6DCF7), Color(0xFF8A6FD6),
+        EarKind.ROUND, Color.White, Color(0xFFC9B8F2), Color(0xFF7556C4),
         Color(0xFFE2D8F2), Color(0xFFF2A8C4),
         listOf(Color(0xFFE6DCF7), Color(0xFFF3EEFC), Color(0xFFFDEEF3)),
-        listOf(Color(0xFFB79CED), Color(0xFF8A6FD6)),
+        listOf(Color(0xFFB79CED), Color(0xFF7556C4)),
         Color(0xFFFDFAFF), Color(0xFFE6DCF7)
     )
     PalsKind.CINNAMOROLL -> PalsCfg(
-        EarKind.FLOPPY, Color.White, Color(0xFFD8ECFB), Color(0xFF5AA9E6),
+        EarKind.FLOPPY, Color.White, Color(0xFFD8ECFB), Color(0xFF2F7FC4),
         Color(0xFFD8E6F0), Color(0xFFF7B8D0),
         listOf(Color(0xFFBFE3FB), Color(0xFFE8F4FD), Color(0xFFFFF6EA)),
         listOf(Color.White, Color(0xFFD8ECFB)),
@@ -4458,7 +4712,7 @@ fun DrawScope.drawEarPair(
         }
         drawPath(earPath(1f), earColor.copy(alpha = alpha))
         drawPath(
-            earPath(1f), Color.Black.copy(alpha = 0.08f * alpha),
+            earPath(1f), Color(0xFF604254).copy(alpha = 0.38f * alpha),
             style = Stroke(width = size * 0.012f + 1f)
         )
         drawPath(earPath(ear.innerScale), innerColor.copy(alpha = alpha))
@@ -4575,22 +4829,22 @@ fun DrawScope.drawPalsMotif(
     when (kind) {
         PalsKind.CHIIKAWA -> drawPawPrint(
             center, s * 0.62f,
-            if (seed % 2 == 0) Color(0xFFF2A8C4) else Color(0xFF8FD0C5),
+            if (seed % 2 == 0) Color(0xFFF28BB4) else Color(0xFF6FBFB2),
             alpha, rotation = sin(t * 0.6f + seed) * 0.35f
         )
         PalsKind.HACHIWARE -> if (seed % 2 == 0) {
             drawStar5(center, s, Color(0xFFF2C879), alpha, rotation = t * 0.35f + seed)
         } else {
-            drawSparkle(center, s * 0.9f, Color(0xFF8FB8F5).copy(alpha = alpha))
+            drawSparkle(center, s * 0.9f, Color(0xFF5B8DEF).copy(alpha = alpha))
         }
         PalsKind.USAGI -> drawCarrot(center, s * 0.72f, alpha, rotation = sin(t * 0.9f + seed * 2f) * 0.45f)
         PalsKind.MOMONGA -> if (seed % 2 == 0) {
             drawAcorn(center, s * 0.72f, alpha, rotation = sin(t * 0.7f + seed) * 0.4f)
         } else {
-            drawSparkle(center, s * 0.9f, Color(0xFFB79CED).copy(alpha = alpha))
+            drawSparkle(center, s * 0.9f, Color(0xFF9B7FE0).copy(alpha = alpha))
         }
         PalsKind.CINNAMOROLL -> if (seed % 2 == 0) {
-            drawSpiral(center, s * 0.85f, Color(0xFFD9A05B), alpha, rotation = t * 0.4f + seed)
+            drawSpiral(center, s * 0.92f, Color(0xFFC47A2E), alpha, rotation = t * 0.4f + seed)
         } else {
             drawCloudBlob(center, s * 2.1f, Color.White.copy(alpha = alpha))
         }
@@ -4606,7 +4860,7 @@ private fun DrawScope.drawPalsHills(kind: PalsKind, t: Float) {
     val cfg = palsCfg(kind)
     val crests = listOf(0.905f, 0.945f)
     cfg.hills.forEachIndexed { layer, color ->
-        val alpha = if (kind == PalsKind.CINNAMOROLL) 0.85f else 0.50f + layer * 0.14f
+        val alpha = if (kind == PalsKind.CINNAMOROLL) 0.92f else 0.68f + layer * 0.14f
         val path = Path().apply {
             moveTo(0f, size.height)
             val steps = 28
@@ -4658,7 +4912,7 @@ private fun DrawScope.drawPalsBackdrop(kind: PalsKind, t: Float) {
             drawCloudBlob(
                 Offset(x, y * 0.85f),
                 minDim * (0.20f + hash01(i, 921) * 0.18f),
-                Color.White.copy(alpha = 0.62f)
+                Color.White.copy(alpha = 0.82f)
             )
         }
     }
@@ -4673,14 +4927,14 @@ private fun DrawScope.drawPalsBackdrop(kind: PalsKind, t: Float) {
             quadraticBezierTo(gx - 34f, gy + 2f, gx - 70f, gy + 16f)
             close()
         }
-        drawPath(arc, Color(0xFFC9B8F2).copy(alpha = 0.32f))
+        drawPath(arc, Color(0xFFB79CED).copy(alpha = 0.48f))
     }
     // Drifting motifs + gentle falling accents.
     for (i in 0 until 9) {
         val (x, y) = PalsGeometry.driftPos(600 + kind.ordinal * 40 + i * 7, t, w, h)
         drawPalsMotif(
-            kind, Offset(x, y), minDim * (0.026f + hash01(i, 931) * 0.02f),
-            t, alpha = 0.34f, seed = i
+            kind, Offset(x, y), minDim * (0.034f + hash01(i, 931) * 0.024f),
+            t, alpha = 0.52f, seed = i
         )
     }
     for (i in 0 until 12) {
@@ -4689,11 +4943,11 @@ private fun DrawScope.drawPalsBackdrop(kind: PalsKind, t: Float) {
         when (kind) {
             PalsKind.CHIIKAWA -> drawHeart(
                 Offset(x, y), s * 2.2f,
-                (if (i % 2 == 0) Color(0xFFF7B8D0) else Color(0xFFA8DDD2)).copy(alpha = 0.36f)
+                (if (i % 2 == 0) Color(0xFFF28BB4) else Color(0xFF7FCDBE)).copy(alpha = 0.55f)
             )
             else -> drawSparkle(
                 Offset(x, y), s * 1.6f,
-                cfg.accent.copy(alpha = 0.34f)
+                cfg.accent.copy(alpha = 0.52f)
             )
         }
     }

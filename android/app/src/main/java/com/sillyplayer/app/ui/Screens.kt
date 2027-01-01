@@ -210,7 +210,8 @@ fun HomeScreen(
     onOpenListenTogether: () -> Unit = {},
     onOpenShared: (String) -> Unit = {},
     onOpenRadio: () -> Unit = {},
-    onOpenDuet: () -> Unit = {}
+    onOpenDuet: () -> Unit = {},
+    onOpenAddMusic: () -> Unit = {}
 ) {
     val p = LocalPalette.current
     val home by vm.home.collectAsState()
@@ -335,6 +336,9 @@ fun HomeScreen(
         // v3.9: shared playlists + Free Radio (backend-fed, degrade alone).
         item { SharedPlaylistsHomeRow(vm, onOpenShared) }
         item { RadioHomeRow(vm, onOpenRadio) }
+        // v4.4: Add music downloader entry + Recently Added (tap to play).
+        item { AddMusicHomeCard(vm, onOpenAddMusic) }
+        recentlyAddedSection(vm, home, dlState, songCols) { addSong = it }
         // v3.0: spinner/error only when there is nothing cached to show;
         // a refresh on slow mobile data keeps the loaded Home visible.
         if (home.loading && home.discovery.isEmpty() && home.recent.isEmpty() && home.quickPicks.isEmpty()) {

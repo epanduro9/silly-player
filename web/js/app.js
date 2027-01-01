@@ -1,4 +1,4 @@
-/* Navidrome Player — web edition (PWA) v12. Feature parity target with
+/* Navidrome Player — web edition (PWA) v13. Feature parity target with
    the Android app: 40 animated themes (incl. Chiikawa, Hachiware,
    Usagi, Momonga, Cinnamoroll), Moods, Surprise me,
    Discovery, sort + Randomize, Play next / Add to queue, Liked,
@@ -54,10 +54,28 @@ var ERROR_TEXT = {
   'PLST-005': 'Playlist could not be loaded or saved. Try again.',
   'ART-006': 'Artwork search found nothing. Try adding your own image instead.',
   'SRV-008': 'The server returned an error.',
+  /* Add-music downloader (relay DL-001..DL-018, DOWNLOAD_API.md) */
+  'DL-001': 'The downloader is not configured on this server.',
+  'DL-002': 'That input or link is not supported.',
+  'DL-003': 'Soulseek is unavailable right now. Try again later, or use the YouTube fallback.',
+  'DL-004': 'That file is below the quality floor.',
+  'DL-005': 'That search result expired. Search again.',
+  'DL-006': 'The YouTube fallback is unavailable or failed.',
+  'DL-007': 'That download failed — the peer may have gone offline. Pick another result.',
+  'DL-008': 'The download could not be filed into the library.',
+  'DL-010': 'That song is already in your library.',
+  'DL-011': 'Only your own downloads can be cancelled.',
+  'DL-012': 'That download was interrupted by a server restart.',
+  'DL-013': 'Too many requests — wait a minute and try again.',
+  'DL-014': 'That download job was not found.',
+  'DL-015': 'Downloaded; the library scan or shared-playlist add is still pending.',
+  'DL-016': 'That download timed out.',
+  'DL-018': 'The download queue is full. Wait for some to finish.',
   'GEN-000': 'Something unexpected happened.'
 };
-function AppError(code, detail) {
-  this.code = code; this.message = ERROR_TEXT[code] || ERROR_TEXT['GEN-000'];
+function AppError(code, detail, message) {
+  this.code = code;
+  this.message = message || ERROR_TEXT[code] || ERROR_TEXT['GEN-000'];
   this.detail = detail || ''; this.time = new Date();
 }
 function logError(err) {
@@ -213,11 +231,12 @@ function normSong(s) {
   return {
     id: s.id, title: s.title || 'Unknown', artist: s.artist || s.displayArtist || 'Unknown artist',
     album: s.album || '', albumId: s.albumId, artistId: s.artistId,
-    coverArt: s.coverArt || s.albumId, duration: s.duration || 0,
+    coverArt: s.coverArt || s.albumId || s.artistId, duration: s.duration || 0,
     genre: s.genre || (s.genres && s.genres[0] && s.genres[0].name) || '',
     bpm: s.bpm || 0, playCount: s.playCount || 0, starred: !!s.starred,
     suffix: s.suffix || '', bitRate: s.bitRate || 0, track: s.track || 0,
-    year: s.year || 0, musicBrainzId: s.musicBrainzId || ''
+    year: s.year || 0, musicBrainzId: s.musicBrainzId || '',
+    created: s.created || ''
   };
 }
 function allSongs(force) {
@@ -286,9 +305,15 @@ var sharedState = { playlists: null, covers: {}, order: [], favorites: [],
 function sharedAvailable() { return !!session && apiBase() === ''; }
 function sharedFetch(path, opts) {
   opts = opts || {};
-  if (!sharedAvailable())
+  if (!sharedAvailable()) {
+    if (opts.dl) {
+      var ncErr = new AppError('DL-001');
+      ncErr.notConfigured = true;
+      return Promise.reject(ncErr);
+    }
     return Promise.reject(new AppError('PLST-005',
       'Shared playlists need the player server (same site as this web player)'));
+  }
   var headers = {
     'X-Navidrome-User': session.username,
     'X-Navidrome-Token': session.token,
@@ -311,6 +336,29 @@ function sharedFetch(path, opts) {
     return resp.json().catch(function () { return {}; }).then(function (json) {
       if (!resp.ok) {
         var msg = json && json.error && json.error.message;
+        var serverCode = json && json.error && json.error.code;
+        if (opts.dl) {
+          /* Downloader errors keep their DL-xxx code + plain message.
+             A bare 404/501 with no DL code = old relay without the
+             download routes = DL-001 not configured (calm state). */
+          var dlErr;
+          if (serverCode && /^DL-/.test(serverCode)) {
+            dlErr = new AppError(serverCode, '', msg || undefined);
+            dlErr.notConfigured = serverCode === 'DL-001';
+            dlErr.confirmKind = serverCode === 'DL-004' ? 'lowQuality'
+              : serverCode === 'DL-010' ? 'duplicate' : null;
+          } else if (resp.status === 404 || resp.status === 501) {
+            dlErr = new AppError('DL-001', '', msg || undefined);
+            dlErr.notConfigured = true;
+          } else if (resp.status === 401 || resp.status === 403) {
+            dlErr = new AppError(opts.dl,
+              'Login rejected (HTTP ' + resp.status + ')',
+              'The server rejected the login. Check your Navidrome login.');
+          } else {
+            dlErr = new AppError(opts.dl, 'HTTP ' + resp.status, msg || undefined);
+          }
+          throw dlErr;
+        }
         throw new AppError(resp.status === 401 ? 'AUTH-002' : 'PLST-005',
           msg || ('Shared server HTTP ' + resp.status));
       }
@@ -319,6 +367,9 @@ function sharedFetch(path, opts) {
   }).catch(function (err) {
     if (timer) clearTimeout(timer);
     if (err instanceof AppError) throw err;
+    if (opts.dl)
+      throw new AppError(opts.dl, String(err && err.name === 'AbortError'
+        ? 'Timed out' : (err && err.message || err)));
     if (err && err.name === 'AbortError')
       throw new AppError('NET-003', 'Shared server took too long to respond');
     throw new AppError('NET-003', String(err && err.message || err));
@@ -400,6 +451,337 @@ function sortByUserOrder(items, keyOf) {
     return oa - ob;
   });
 }
+
+/* ---------------- Add music downloader (v13) ----------------
+   Relay /shared/v1/download/* (DOWNLOAD_API.md): Soulseek search/pick
+   FLAC-first + YouTube fallback, jobs with added-by, optional add to a
+   shared playlist. DL-xxx errors show plainly; DL-001 = downloader
+   not configured on this server (calm self-host state); DL-004 /
+   DL-010 ask for confirmation, then resend with the allow flag. */
+var dlState = {
+  query: '', searching: false, result: null, jobs: [],
+  jobsLoaded: false, notConfigured: false, status: null,
+  error: null, starting: {}, cancelling: {},
+  sharedPlaylistId: null, pollTimer: 0, confirm: null, statusChecked: false
+};
+function dlIsLink(text) {
+  var t = String(text || '').trim().toLowerCase();
+  return t.indexOf('http://') === 0 || t.indexOf('https://') === 0 ||
+    t.indexOf('www.') === 0 || t.indexOf('youtube.com/') >= 0 ||
+    t.indexOf('youtu.be/') >= 0 || t.indexOf('open.spotify.com/') >= 0 ||
+    t.indexOf('music.apple.com/') >= 0;
+}
+function dlLinkKind(text) {
+  var t = String(text || '').trim().toLowerCase();
+  if (t.indexOf('youtube.com') >= 0 || t.indexOf('youtu.be') >= 0) return 'YouTube';
+  if (t.indexOf('spotify.com') >= 0) return 'Spotify';
+  if (t.indexOf('music.apple.com') >= 0) return 'Apple Music';
+  return dlIsLink(t) ? 'link' : null;
+}
+function dlFmtSize(bytes) {
+  bytes = Number(bytes);
+  if (!bytes || bytes <= 0) return null;
+  var mb = bytes / (1024 * 1024);
+  if (mb >= 1024) return (mb / 1024).toFixed(1) + ' GB';
+  if (mb >= 10) return Math.round(mb) + ' MB';
+  if (mb >= 1) return mb.toFixed(1) + ' MB';
+  return Math.round(bytes / 1024) + ' KB';
+}
+function dlNormCandidate(r) {
+  if (!r) return null;
+  var format = String(r.format || r.suffix || '').toLowerCase() || null;
+  return {
+    id: r.resultId || r.id || r.candidateId || r.filename || '',
+    title: r.titleGuess || r.title || r.filename || 'Unknown title',
+    artist: r.artistGuess || r.artist || null,
+    album: r.album || null,
+    filename: r.filename || null,
+    format: format,
+    lossless: !!r.lossless || ['flac','alac','wav','aiff','aif','ape','wv'].indexOf(format) >= 0,
+    bitRateKbps: r.bitrateKbps || r.bitRateKbps || r.bitRate || null,
+    durationSec: r.durationSec || r.duration || null,
+    sizeBytes: r.sizeBytes || r.size || null,
+    peer: r.username || r.peerUsername || r.peer || null,
+    score: (typeof r.score === 'number') ? r.score : null,
+    inLibrary: !!(r.alreadyInLibrary || r.inLibrary),
+    belowQualityFloor: !!r.belowQualityFloor,
+    qualityOk: (r.qualityOk === undefined) ? null : r.qualityOk
+  };
+}
+function dlSortCandidates(list) {
+  function rank(c) {
+    if (c.format === 'flac') return 0;
+    if (c.lossless) return 1;
+    if (c.format === 'opus' || c.format === 'ogg') return 2;
+    if (c.format === 'mp3' || c.format === 'aac' || c.format === 'm4a') return 3;
+    return 4;
+  }
+  return list.slice().sort(function (a, b) {
+    return rank(a) - rank(b) ||
+      (b.bitRateKbps || 0) - (a.bitRateKbps || 0) ||
+      (b.score || 0) - (a.score || 0) ||
+      (b.sizeBytes || 0) - (a.sizeBytes || 0);
+  });
+}
+/* Groups for the picker: server groups win (likely = first), else
+   likely = score >= 70, else the FLAC-first top handful. */
+function dlGroups(resp) {
+  var groups = [];
+  if (resp && Array.isArray(resp.groups) && resp.groups.length) {
+    resp.groups.forEach(function (g, i) {
+      var cs = (g.results || []).map(dlNormCandidate).filter(Boolean);
+      if (!cs.length) return;
+      var label = [g.artistGuess, g.titleGuess].filter(Boolean).join(' — ') ||
+        g.label || (i === 0 ? 'Likely match' : 'Other results');
+      groups.push({ label: label, likely: i === 0, candidates: dlSortCandidates(cs) });
+    });
+    if (groups.length) return groups;
+  }
+  var all = ((resp && resp.results) || []).map(dlNormCandidate).filter(Boolean);
+  if (!all.length) return [];
+  var likely = all.filter(function (c) { return c.score != null && c.score >= 70; });
+  var rest;
+  if (likely.length) {
+    rest = all.filter(function (c) { return likely.indexOf(c) < 0; });
+  } else {
+    likely = dlSortCandidates(all).slice(0, 5);
+    rest = all.filter(function (c) { return likely.indexOf(c) < 0; });
+  }
+  groups.push({ label: 'Likely match', likely: true, candidates: dlSortCandidates(likely) });
+  if (rest.length)
+    groups.push({ label: 'Other results', likely: false, candidates: dlSortCandidates(rest) });
+  return groups;
+}
+function dlCandidateMeta(c) {
+  return [
+    c.format ? c.format.toUpperCase() : null,
+    c.bitRateKbps ? c.bitRateKbps + ' kbps' : null,
+    c.durationSec ? fmtTime(c.durationSec) : null,
+    dlFmtSize(c.sizeBytes),
+    c.peer ? 'from ' + c.peer : null
+  ].filter(Boolean).join(' · ');
+}
+function dlNormJob(j) {
+  if (!j || !j.id) return null;
+  var prog = j.progress || {};
+  var percent = (typeof prog.percent === 'number') ? prog.percent
+    : (typeof j.percent === 'number' ? j.percent : null);
+  return {
+    id: j.id,
+    title: j.title || j.filename || 'Download',
+    artist: j.artist || null,
+    album: j.album || null,
+    status: String(j.status || 'queued').toLowerCase(),
+    percent: percent,
+    downloadedBytes: prog.bytesTransferred || j.downloadedBytes || null,
+    totalBytes: prog.totalBytes || j.totalBytes || null,
+    speedBps: prog.speedBps || j.speedBps || null,
+    source: j.source || null,
+    peer: j.peerUsername || j.peer || null,
+    addedBy: j.addedBy || j.requestedBy || null,
+    playlistAdd: j.playlistAdd || null,
+    errorCode: j.error && j.error.code ? j.error.code : null,
+    errorMessage: j.error && j.error.message ? j.error.message : null,
+    warnings: (j.warnings || []).map(function (w) {
+      return [w.code, w.message].filter(Boolean).join(' — ');
+    }).filter(Boolean)
+  };
+}
+function dlJobActive(job) {
+  return ['queued','downloading','filing','scanning'].indexOf(job.status) >= 0 ||
+    job.playlistAdd === 'pending';
+}
+function dlJobStatusLabel(job) {
+  return {
+    queued: 'Waiting', downloading: 'Downloading', filing: 'Adding to library',
+    scanning: 'Scanning library', completed: 'In library',
+    failed: 'Failed', cancelled: 'Cancelled'
+  }[job.status] || job.status;
+}
+function dlHandleError(err) {
+  if (err && err.notConfigured) {
+    dlState.notConfigured = true;
+    dlState.error = null;
+  } else {
+    dlState.error = err;
+  }
+}
+function dlFetchStatus() {
+  return sharedFetch('/download/status', { dl: 'DL-001' }).then(function (r) {
+    dlState.status = r;
+    dlState.notConfigured = !r.enabled;
+    return r;
+  }).catch(function (err) { dlHandleError(err); return null; });
+}
+function dlFetchJobs() {
+  return sharedFetch('/download/jobs', { dl: 'DL-003' }).then(function (r) {
+    var hadActive = dlState.jobs.some(dlJobActive);
+    dlState.jobs = (r.jobs || []).map(dlNormJob).filter(Boolean);
+    dlState.jobsLoaded = true;
+    dlState.notConfigured = false;
+    if (hadActive && !dlState.jobs.some(dlJobActive) &&
+        dlState.jobs.some(function (j) { return j.status === 'completed'; })) {
+      /* Landed in the library — Home Recently Added picks it up on
+         next render; nothing else to do here. */
+    }
+    dlRenderJobs();
+    return dlState.jobs;
+  }).catch(function (err) {
+    if (!dlState.jobsLoaded) dlHandleError(err);
+    dlState.jobsLoaded = true;
+    dlRenderJobs();
+    return dlState.jobs;
+  });
+}
+function dlSearch(input) {
+  var query = String(input || '').trim();
+  if (!query || dlState.searching) return Promise.resolve(null);
+  dlState.query = query;
+  dlState.searching = true;
+  dlState.error = null;
+  dlRenderResults();
+  var body = dlIsLink(query) ? { link: query } : { query: query };
+  /* Soulseek search collects responses server-side for up to ~30 s. */
+  return sharedFetch('/download/search',
+    { method: 'POST', json: body, dl: 'DL-003', timeout: 75000 })
+    .then(function (r) {
+      dlState.searching = false;
+      dlState.notConfigured = false;
+      dlState.result = {
+        searchId: r.searchId || null,
+        metadata: r.metadata || null,
+        alreadyInLibrary: !!r.alreadyInLibrary,
+        libraryMatches: r.libraryMatches || [],
+        youtubeAvailable: r.youtubeAvailable !== false,
+        qualityFloorKbps: r.qualityFloorKbps || null,
+        groups: dlGroups(r)
+      };
+      dlRenderResults();
+      return dlState.result;
+    }).catch(function (err) {
+      dlState.searching = false;
+      dlHandleError(err);
+      dlRenderResults();
+      return null;
+    });
+}
+function dlStart(candidate, opts) {
+  opts = opts || {};
+  if (!candidate || dlState.starting[candidate.id]) return Promise.resolve(null);
+  if (candidate.inLibrary && !opts.allowDuplicate) {
+    dlState.confirm = { kind: 'duplicate', code: 'DL-010', candidate: candidate,
+      message: '“' + candidate.title + '” is already in your library. Download another copy anyway?' };
+    dlRenderResults();
+    return Promise.resolve(null);
+  }
+  if (candidate.belowQualityFloor && !opts.allowLowQuality) {
+    dlState.confirm = { kind: 'lowQuality', code: 'DL-004', candidate: candidate,
+      message: 'This file is below the quality floor' +
+        (candidate.bitRateKbps ? ' (' + candidate.bitRateKbps + ' kbps)' : '') +
+        '. Download it anyway?' };
+    dlRenderResults();
+    return Promise.resolve(null);
+  }
+  dlState.starting[candidate.id] = true;
+  dlState.error = null;
+  dlRenderResults();
+  var body = {
+    resultId: candidate.id,
+    allowLowQuality: !!opts.allowLowQuality,
+    allowDuplicate: !!opts.allowDuplicate,
+    title: candidate.title
+  };
+  if (candidate.artist) body.artist = candidate.artist;
+  if (candidate.album) body.album = candidate.album;
+  if (dlState.sharedPlaylistId) body.addToSharedPlaylistId = dlState.sharedPlaylistId;
+  return sharedFetch('/download/start', { method: 'POST', json: body, dl: 'DL-007' })
+    .then(function (r) {
+      delete dlState.starting[candidate.id];
+      toast('Downloading ' + candidate.title + '…');
+      dlRenderResults();
+      return dlFetchJobs().then(function () { return r.job || null; });
+    }).catch(function (err) {
+      delete dlState.starting[candidate.id];
+      if (err && err.confirmKind) {
+        dlState.confirm = { kind: err.confirmKind, code: err.code,
+          candidate: candidate, message: err.message };
+      } else dlHandleError(err);
+      dlRenderResults();
+      return null;
+    });
+}
+function dlStartYoutube(opts) {
+  opts = opts || {};
+  var query = String(dlState.query || '').trim();
+  if (!query || dlState.starting.youtube) return Promise.resolve(null);
+  dlState.starting.youtube = true;
+  dlState.error = null;
+  dlRenderResults();
+  var meta = dlState.result && dlState.result.metadata;
+  var body = { source: 'youtube', allowDuplicate: !!opts.allowDuplicate };
+  if (dlIsLink(query)) body.link = query; else body.query = query;
+  if (meta) {
+    if (meta.title) body.title = meta.title;
+    if (meta.artist) body.artist = meta.artist;
+    if (meta.album) body.album = meta.album;
+  }
+  if (dlState.sharedPlaylistId) body.addToSharedPlaylistId = dlState.sharedPlaylistId;
+  return sharedFetch('/download/start', { method: 'POST', json: body, dl: 'DL-006' })
+    .then(function (r) {
+      delete dlState.starting.youtube;
+      toast('Downloading from YouTube…');
+      dlRenderResults();
+      return dlFetchJobs().then(function () { return r.job || null; });
+    }).catch(function (err) {
+      delete dlState.starting.youtube;
+      if (err && err.confirmKind) {
+        dlState.confirm = { kind: err.confirmKind, code: err.code,
+          youtube: true, message: err.message };
+      } else dlHandleError(err);
+      dlRenderResults();
+      return null;
+    });
+}
+function dlCancel(job) {
+  if (!job || dlState.cancelling[job.id]) return Promise.resolve(null);
+  dlState.cancelling[job.id] = true;
+  dlRenderJobs();
+  return sharedFetch('/download/cancel',
+    { method: 'POST', json: { jobId: job.id }, dl: 'DL-011' })
+    .then(function () {
+      delete dlState.cancelling[job.id];
+      toast('Download cancelled');
+      return dlFetchJobs();
+    }).catch(function (err) {
+      delete dlState.cancelling[job.id];
+      dlHandleError(err);
+      dlRenderJobs();
+      dlRenderResults();
+      return null;
+    });
+}
+function dlConfirmPending() {
+  var pending = dlState.confirm;
+  dlState.confirm = null;
+  if (!pending) return;
+  if (pending.youtube) dlStartYoutube({ allowDuplicate: true });
+  else if (pending.candidate) dlStart(pending.candidate, {
+    allowLowQuality: pending.kind === 'lowQuality',
+    allowDuplicate: pending.kind === 'duplicate'
+  });
+}
+function dlStopPolling() {
+  if (dlState.pollTimer) { clearInterval(dlState.pollTimer); dlState.pollTimer = 0; }
+}
+function dlStartPolling() {
+  dlStopPolling();
+  dlState.pollTimer = setInterval(function () {
+    var top = view.stack[view.stack.length - 1];
+    if (!top || top.kind !== 'addMusic') { dlStopPolling(); return; }
+    dlFetchJobs();
+  }, 3000);
+}
+
 
 /* ---------------- moods (same heuristics as Android Moods.kt) ---------------- */
 var MOODS = [
@@ -632,9 +1014,32 @@ function playRadio(station) {
   player.queue = [radioSong(station)];
   player.source = 'Free Radio';
   player.shuffle = false;
+  player.repeat = 'off'; /* a one-item live queue must not inherit repeat-one */
+  player.order = [0];
   duetAction('pick', player.queue[0]);
   startTrack(0, true, 0, { action: 'put on ' + station.name + ' radio' });
   toast('📻 ' + station.name + ' — live');
+}
+/* Rebuild the shuffle play order around the current index. The order
+   must always be a permutation of queue indices containing player.index;
+   every queue replacement / remote adoption goes through here so a stale
+   order can never replay or skip songs. */
+function rebuildShuffleOrder() {
+  var rest = player.queue.map(function (_, i) { return i; })
+    .filter(function (i) { return i !== player.index; });
+  player.order = player.index >= 0
+    ? [player.index].concat(shuffle(rest)) : shuffle(rest);
+}
+function shuffleOrderValid() {
+  if (!player.shuffle) return true;
+  if (player.order.length !== player.queue.length) return false;
+  var seen = {};
+  for (var i = 0; i < player.order.length; i++) {
+    var v = player.order[i];
+    if (v < 0 || v >= player.queue.length || seen[v]) return false;
+    seen[v] = 1;
+  }
+  return player.index < 0 || !!seen[player.index];
 }
 function playQueue(songs, startIndex, source) {
   if (ltGuard()) return;
@@ -644,7 +1049,19 @@ function playQueue(songs, startIndex, source) {
   if (sleepActive() && sleepFade < 1) cancelSleepTimer(false);
   player.queue = songs.slice();
   player.source = source || '';
-  player.shuffle = false;
+  /* Repeat-one is a per-queue choice: it must never carry into a newly
+     picked album/playlist/station, or the first song loops forever
+     ("sometimes a song repeats a lot"). Repeat-all and shuffle persist
+     like other players; Smart Radio owns its order, so both go off. */
+  if (source && source.indexOf('Smart Radio') === 0) {
+    player.shuffle = false;
+    player.repeat = 'off';
+  } else if (player.repeat === 'one') {
+    player.repeat = 'off';
+  }
+  player.index = startIndex || 0;
+  if (player.shuffle) rebuildShuffleOrder();
+  else player.order = player.queue.map(function (_, i) { return i; });
   var picked = songs[startIndex || 0];
   duetAction('pick', picked);
   startTrack(startIndex || 0, true, 0,
@@ -675,9 +1092,22 @@ function startTrack(index, autoplay, resumeAt, opts) {
     player.streamOffset = 0;
     audio.src = streamUrl(song, player.forceTranscode);
     if (resumeAt) {
-      var onMeta = function () { audio.removeEventListener('loadedmetadata', onMeta);
-        try { audio.currentTime = resumeAt; } catch (e) {} };
+      /* Enforce the resume seek on metadata AND canplay: a single
+         currentTime set before the element knows its seekable range can
+         silently land at 0, restarting the song on every error retry. */
+      var seekTries = 0;
+      var onMeta = function () {
+        seekTries++;
+        if (audio.currentTime < resumeAt - 2) {
+          try { audio.currentTime = resumeAt; } catch (e) {}
+        }
+        if (seekTries >= 2 || audio.currentTime >= resumeAt - 2) {
+          audio.removeEventListener('loadedmetadata', onMeta);
+          audio.removeEventListener('canplay', onMeta);
+        }
+      };
       audio.addEventListener('loadedmetadata', onMeta);
+      audio.addEventListener('canplay', onMeta);
     }
   }
   player.lastProgressAt = Date.now();
@@ -696,6 +1126,7 @@ function startTrack(index, autoplay, resumeAt, opts) {
 function nextIndex(auto) {
   if (!player.queue.length) return -1;
   if (auto && player.repeat === 'one') return player.index;
+  if (player.shuffle && !shuffleOrderValid()) rebuildShuffleOrder();
   if (player.shuffle) {
     var pos = player.order.indexOf(player.index);
     if (pos >= 0 && pos + 1 < player.order.length) return player.order[pos + 1];
@@ -708,6 +1139,20 @@ function nextIndex(auto) {
   if (player.index + 1 < player.queue.length) return player.index + 1;
   if (player.repeat === 'all' || !auto) return 0;
   return -1;
+}
+/* Next track after a playback failure: never the failed track itself
+   (repeat-one included) and never wrap to the queue start unless
+   repeat-all is on — wrapping made a failing queue cycle forever. */
+function errorNextIndex() {
+  if (player.queue.length < 2) return -1;
+  if (player.shuffle) {
+    if (!shuffleOrderValid()) rebuildShuffleOrder();
+    var pos = player.order.indexOf(player.index);
+    if (pos >= 0 && pos + 1 < player.order.length) return player.order[pos + 1];
+    return player.repeat === 'all' ? player.order[0] : -1;
+  }
+  if (player.index + 1 < player.queue.length) return player.index + 1;
+  return player.repeat === 'all' ? 0 : -1;
 }
 function playNext(auto) {
   if (isRadioSong(currentSong()) && !auto) {
@@ -749,8 +1194,9 @@ function playPrev() {
   if (positionSec() > 3) { seekToPosition(0); return; }
   var p;
   if (player.shuffle) {
+    if (!shuffleOrderValid()) rebuildShuffleOrder();
     var pos = player.order.indexOf(player.index);
-    p = pos > 0 ? player.order[pos - 1] : player.queue.length - 1;
+    p = pos > 0 ? player.order[pos - 1] : player.order[player.order.length - 1];
   } else p = player.index - 1 < 0 ? player.queue.length - 1 : player.index - 1;
   var pv = player.queue[p];
   if (LT.sleepPaused) LT.sleepPaused = false;
@@ -804,19 +1250,34 @@ function setShuffle(on) {
     return;
   }
   player.shuffle = on;
-  if (on) {
-    var rest = player.queue.map(function (_, i) { return i; })
-      .filter(function (i) { return i !== player.index; });
-    player.order = [player.index].concat(shuffle(rest));
-  }
+  if (on) rebuildShuffleOrder();
   renderPlayerDynamic();
   if (ltInSession()) ltBroadcast(on ? 'turned shuffle on' : 'turned shuffle off');
+}
+/* Insert after the current track. Queue indices after the insert shift
+   by one, so shuffle-order entries at/after the insert point must be
+   renumbered first — the old code inserted a duplicate index, which
+   played the new song twice and skipped the shifted one. */
+function insertPlayNext(song) {
+  var at = player.index + 1;
+  var wasValid = shuffleOrderValid(); /* before the splice shifts indices */
+  player.queue.splice(at, 0, song);
+  if (player.shuffle) {
+    if (!wasValid) {
+      rebuildShuffleOrder();
+      /* still honour "next": move the inserted index after current */
+      player.order.splice(player.order.indexOf(at), 1);
+      player.order.splice(player.order.indexOf(player.index) + 1, 0, at);
+      return;
+    }
+    player.order = player.order.map(function (v) { return v >= at ? v + 1 : v; });
+    player.order.splice(player.order.indexOf(player.index) + 1, 0, at);
+  }
 }
 function playNextSong(song) {
   if (ltGuard()) return;
   if (!currentSong()) { playQueue([song], 0, 'Queue'); toast('Playing ' + song.title); return; }
-  player.queue.splice(player.index + 1, 0, song);
-  if (player.shuffle) player.order.splice(player.order.indexOf(player.index) + 1, 0, player.index + 1);
+  insertPlayNext(song);
   duetAction('play_next', song);
   toast('Playing next: ' + song.title);
   ltBroadcastSoon('queued “' + song.title + '” next');
@@ -825,8 +1286,12 @@ function playNextSong(song) {
 function addToQueue(song) {
   if (ltGuard()) return;
   if (!currentSong()) { playQueue([song], 0, 'Queue'); toast('Playing ' + song.title); return; }
+  var orderWasValid = shuffleOrderValid();
   player.queue.push(song);
-  if (player.shuffle) player.order.push(player.queue.length - 1);
+  if (player.shuffle) {
+    if (orderWasValid) player.order.push(player.queue.length - 1);
+    else rebuildShuffleOrder();
+  }
   duetAction('queue', song);
   toast('Added to queue: ' + song.title);
   ltBroadcastSoon('added “' + song.title + '” to the queue');
@@ -881,6 +1346,16 @@ var RETRY_DELAYS = [1500, 3000, 6000, 12000, 20000, 30000];
 function scheduleRecovery(mediaCode) {
   if (!currentSong() || !audio.src) return;
   player.resumeAt = positionSec();
+  /* An error in the last seconds must not retry the tail (or a
+     timeOffset past the end) over and over: treat it as track end. */
+  var dur = trackDuration();
+  if (dur > 0 && player.resumeAt >= dur - 2 && !isRadioSong(currentSong()) &&
+      player.repeat !== 'one' && !isGuest()) {
+    player.retries = 0;
+    playNext(true);
+    return;
+  }
+  if (dur > 0) player.resumeAt = Math.min(player.resumeAt, Math.max(0, dur - 2));
   if (!player.intentPlaying && !isGuest()) return;
   if (mediaCode === 4 || player.retries >= 2) player.forceTranscode = true;
   if (player.retries < RETRY_DELAYS.length) {
@@ -912,7 +1387,7 @@ function scheduleRecovery(mediaCode) {
     return;
   }
   player.consecutiveFailures++;
-  var n = nextIndex(false);
+  var n = errorNextIndex();
   if (player.consecutiveFailures >= 14 || n < 0 ||
       (n === player.index && player.queue.length < 2)) {
     player.intentPlaying = false;
@@ -1003,6 +1478,7 @@ var LT = {
   connectError: '', connectTimer: 0, connectTimeoutMs: 10000,
   pendingSentWs: null, /* socket the pending action was sent on */
   awaiting: false, /* a create/join/rejoin reply is outstanding */
+  savedShuffle: null, savedRepeat: null, /* guest's own, restored on leave */
   offsetSample: null, pingTimer: 0, heartbeatTimer: 0, broadcastTimer: 0,
   reconnectTimer: 0, reconnectDelay: 1000, intentionalClose: false,
   stableTimer: 0, stableMs: 15000, /* backoff resets only after this long up */
@@ -1402,6 +1878,8 @@ function ltApplyStateInner(state, serverTime) {
     player.index !== state.index;
   if (queueChanged || trackChanged) {
     if (queueChanged) deactivateSmartRadio(); /* partner is driving now */
+    var sameTrack = !!(cur && state.queue[state.index] &&
+      cur.id === state.queue[state.index].id && !isRadioSong(cur));
     var known = {};
     player.queue.forEach(function (s) { known[s.id] = s; });
     player.queue = state.queue.map(function (t) {
@@ -1422,11 +1900,29 @@ function ltApplyStateInner(state, serverTime) {
     player.shuffle = !!state.shuffle;
     player.repeat = state.repeat || 'off';
     player.source = 'Listen Together';
-    startTrack(state.index, false, target, { fromSync: true });
-    player.intentPlaying = !!state.playing;
-    if (state.playing) ltGuestPlay(); else audio.pause();
+    player.index = state.index;
+    if (player.shuffle) rebuildShuffleOrder();
+    if (sameTrack && audio.src) {
+      /* Only the synced window shifted around the song already playing:
+         keep the stream, just drift-correct. Reloading here replayed
+         the tail / rebuffered on every window shift. */
+      var drift2 = target - positionSec();
+      if (Math.abs(drift2) > 1.5) seekToPosition(target, { fromSync: true });
+      player.intentPlaying = !!state.playing;
+      if (state.playing && audio.paused) ltGuestPlay();
+      else if (!state.playing && !audio.paused) audio.pause();
+      renderMini(); renderPlayerDynamic();
+    } else {
+      startTrack(state.index, false, target, { fromSync: true });
+      player.intentPlaying = !!state.playing;
+      if (state.playing) ltGuestPlay(); else audio.pause();
+    }
   } else {
-    if (typeof state.shuffle === 'boolean') player.shuffle = state.shuffle;
+    if (typeof state.shuffle === 'boolean' &&
+        state.shuffle !== player.shuffle) {
+      player.shuffle = state.shuffle;
+      if (player.shuffle) rebuildShuffleOrder();
+    }
     if (state.repeat) player.repeat = state.repeat;
     var drift = target - positionSec();
     /* live radio: both sides hear the same broadcast; never seek it */
@@ -1471,6 +1967,10 @@ function ltCreate(isPrivate) {
   updateListenUI();
 }
 function ltJoin(code) {
+  if (LT.savedShuffle === null) {
+    LT.savedShuffle = player.shuffle;
+    LT.savedRepeat = player.repeat;
+  }
   code = ListenSync.normalizeCode(code);
   if (!session || ltInSession() || LT.pending) return;
   if (!code) { toast('Enter a join code'); return; }
@@ -1482,6 +1982,15 @@ function ltJoin(code) {
   updateListenUI();
 }
 function ltClearSession() {
+  /* A guest adopted the host's shuffle/repeat; give them their own back
+     so a host's repeat-one cannot keep looping after the session. */
+  if (LT.savedShuffle !== null) {
+    player.shuffle = LT.savedShuffle;
+    player.repeat = LT.savedRepeat || 'off';
+    LT.savedShuffle = null;
+    LT.savedRepeat = null;
+    if (player.shuffle) rebuildShuffleOrder();
+  }
   LT.role = null; LT.code = null; LT.hostToken = null; LT.members = [];
   LT.pending = null; LT.awaiting = false; LT.needsTap = false;
   LT.failedPending = null; LT.connectError = ''; LT.pendingSentWs = null;
@@ -2702,7 +3211,7 @@ function playlistArtImg(p, size) {
   var custom = customPlaylistCoverSrc(p.id);
   if (custom) {
     return '<img class="art" loading="lazy" alt="" data-label="' + esc(p.name || '') +
-      '" src="' + esc(custom) + '">';
+      '" data-playlist-id="' + esc(p.id) + '" src="' + esc(custom) + '">';
   }
   var url = coverUrl(p.coverArt, size || 300);
   return '<img class="art" loading="lazy" alt="" data-label="' + esc(p.name || '') +
@@ -3207,9 +3716,11 @@ function render() {
   if (!session) { renderLogin(app); return; }
   var top = view.stack[view.stack.length - 1];
   if (!top || top.kind !== 'listen') ltStopLobby();
+  if (!top || top.kind !== 'addMusic') { dlStopPolling(); dlState.statusChecked = false; }
   if (top) {
     if (top.kind === 'listen') return renderListen(app);
     if (top.kind === 'duet') return renderDuet(app);
+    if (top.kind === 'addMusic') return renderAddMusic(app);
     if (top.kind === 'album') return renderAlbum(app, top.id);
     if (top.kind === 'artist') return renderArtist(app, top.id);
     if (top.kind === 'playlist') return renderPlaylist(app, top.id);
@@ -3279,6 +3790,266 @@ function renderLogin(app) {
   };
 }
 
+/* ---- Add music screen ---- */
+function dlCandidateHtml(c, groupLabel, index) {
+  var meta = dlCandidateMeta(c);
+  return '<button class="dl-row" data-dl-candidate="' + esc(groupLabel) + ':' + index + '">' +
+    '<span class="dl-fmt' + (c.format === 'flac' ? ' flac' : '') + '">' +
+      esc((c.format || '?').toUpperCase().slice(0, 4)) + '</span>' +
+    '<span class="meta"><span class="t">' + esc(c.title) + '</span>' +
+    '<span class="s">' + esc(c.artist || 'Unknown artist') +
+      (c.album ? ' · ' + esc(c.album) : '') + '</span>' +
+    (meta ? '<span class="s">' + esc(meta) + '</span>' : '') +
+    (c.belowQualityFloor ? '<span class="dl-warn">Below quality floor</span>' : '') +
+    (c.inLibrary ? '<span class="dl-badge">✓ Already in library</span>' : '') +
+    '</span>' +
+    '<span class="dl-action">' +
+      (dlState.starting[c.id] ? '<span class="dl-spin"></span>'
+        : c.inLibrary ? '✓' : '⬇') + '</span></button>';
+}
+function dlResultsHtml() {
+  var html = '';
+  if (dlState.error) {
+    html += '<div class="card err-box"><span class="code">' + esc(dlState.error.code) +
+      '</span><br>' + esc(dlState.error.message) +
+      '<br><br><button class="btn small ghost" id="dlErrDismiss">Dismiss</button></div>';
+  }
+  if (dlState.confirm) {
+    html += '<div class="card dl-confirm"><span class="code">' + esc(dlState.confirm.code) +
+      '</span><p>' + esc(dlState.confirm.message) + '</p>' +
+      '<button class="btn small" id="dlConfirmYes">Download anyway</button> ' +
+      '<button class="btn small ghost" id="dlConfirmNo">Cancel</button></div>';
+  }
+  if (dlState.searching) {
+    html += '<div class="spinner"></div><p class="sub" style="text-align:center">' +
+      (dlIsLink(dlState.query)
+        ? 'Reading that ' + esc(dlLinkKind(dlState.query) || 'link') + '…'
+        : 'Searching Soulseek… this can take up to ~30 seconds') + '</p>';
+    return html;
+  }
+  var result = dlState.result;
+  if (!result) {
+    if (!dlState.jobs.length)
+      html += '<div class="empty">Type a song or artist, or paste a link from ' +
+        'YouTube, Spotify or Apple Music. Pick a result and it lands in ' +
+        'your library — FLAC first.</div>';
+    return html;
+  }
+  var meta = result.metadata;
+  if (meta || result.alreadyInLibrary) {
+    html += '<div class="card dl-resolved">' +
+      (meta && meta.coverUrl
+        ? '<img class="art" alt="" src="' + esc(meta.coverUrl) + '">'
+        : '') +
+      '<div class="meta"><div class="t">' +
+        esc(meta ? [meta.artist, meta.title].filter(Boolean).join(' — ') : 'That link') +
+        '</div>' +
+        (meta && meta.album ? '<div class="s">' + esc(meta.album) + '</div>' : '') +
+        (result.alreadyInLibrary
+          ? '<span class="dl-badge">✓ Already in library</span>' +
+            result.libraryMatches.slice(0, 3).map(function (m) {
+              return '<div class="s">In library: ' +
+                esc([m.artist, m.title].filter(Boolean).join(' — ')) + '</div>';
+            }).join('')
+          : '') +
+      '</div></div>';
+  }
+  var total = result.groups.reduce(function (n, g) { return n + g.candidates.length; }, 0);
+  if (!total) {
+    html += '<div class="empty">No Soulseek results for that. Try different ' +
+      'words, or use the YouTube fallback below.</div>';
+  }
+  result.groups.forEach(function (g) {
+    html += '<h2>' + esc(g.likely
+      ? (g.label === 'Likely match' ? 'Likely match · FLAC first'
+        : 'Likely match · ' + g.label)
+      : g.label) + '</h2><div class="dl-list">' +
+      g.candidates.map(function (c, i) { return dlCandidateHtml(c, g.label, i); }).join('') +
+      '</div>';
+  });
+  var youtubeOff = dlState.status && dlState.status.youtube &&
+    dlState.status.youtube.enabled === false;
+  if (!youtubeOff && result.youtubeAvailable) {
+    html += '<button class="btn ghost dl-youtube" id="dlYoutube" ' +
+      (dlState.starting.youtube ? 'disabled' : '') + '>' +
+      (dlState.starting.youtube ? 'Starting YouTube download…'
+        : '⬇ Download from YouTube instead') + '</button>' +
+      '<p class="sub">YouTube audio is compressed — Soulseek FLAC sounds ' +
+      'better when it exists.</p>';
+  }
+  return html;
+}
+function dlJobsHtml() {
+  if (!dlState.jobs.length) {
+    return dlState.jobsLoaded ? '' : '<div class="spinner"></div>';
+  }
+  return '<h2>Downloads</h2>' + dlState.jobs.map(function (job) {
+    var sub = [
+      job.artist,
+      job.addedBy ? 'added by ' + job.addedBy : null,
+      job.source ? job.source.charAt(0).toUpperCase() + job.source.slice(1) : null,
+      job.peer ? 'from ' + job.peer : null
+    ].filter(Boolean).join(' · ');
+    var detail = '';
+    if (dlJobActive(job)) {
+      var bits = [
+        (job.percent != null) ? Math.round(job.percent) + '%' : null,
+        [dlFmtSize(job.downloadedBytes), dlFmtSize(job.totalBytes)]
+          .filter(Boolean).join(' of ') || null,
+        job.speedBps ? dlFmtSize(job.speedBps) + '/s' : null
+      ].filter(Boolean).join(' · ');
+      detail = '<div class="dl-progress"><i style="width:' +
+        (job.percent != null ? Math.max(0, Math.min(100, job.percent)) : 12) +
+        '%"></i></div>' +
+        (bits ? '<div class="s">' + esc(bits) + '</div>' : '');
+    }
+    var notes = '';
+    job.warnings.forEach(function (w) {
+      notes += '<div class="dl-warn">' + esc(w) + '</div>';
+    });
+    if (job.playlistAdd === 'pending')
+      notes += '<div class="s">Adding to shared playlist…</div>';
+    else if (job.playlistAdd === 'added')
+      notes += '<div class="dl-added">Added to shared playlist ♡</div>';
+    else if (job.playlistAdd === 'failed')
+      notes += '<div class="dl-warn">DL-015 — in the library, but the ' +
+        'shared-playlist add failed.</div>';
+    if (job.status === 'failed')
+      notes += '<div class="dl-failed">' + esc(job.errorCode || 'DL-007') + ' — ' +
+        esc(job.errorMessage || 'That download failed. Pick another result or try YouTube.') +
+        '</div>';
+    return '<div class="card dl-job"><div class="dl-job-head">' +
+      '<div class="meta"><div class="t">' + esc(job.title) + '</div>' +
+      (sub ? '<div class="s">' + esc(sub) + '</div>' : '') + '</div>' +
+      '<span class="dl-status' + (job.status === 'failed' ? ' failed'
+        : job.status === 'completed' ? ' done' : '') + '">' +
+        esc(dlJobStatusLabel(job)) + '</span>' +
+      (dlJobActive(job)
+        ? '<button class="chip" data-dl-cancel="' + esc(job.id) + '"' +
+          (dlState.cancelling[job.id] ? ' disabled' : '') + '>Cancel</button>'
+        : '') +
+      '</div>' + detail + notes + '</div>';
+  }).join('');
+}
+function dlBindResults(host) {
+  if (!host) return;
+  var dismiss = $('#dlErrDismiss', host);
+  if (dismiss) dismiss.onclick = function () {
+    dlState.error = null; dlRenderResults();
+  };
+  var yes = $('#dlConfirmYes', host);
+  if (yes) yes.onclick = dlConfirmPending;
+  var no = $('#dlConfirmNo', host);
+  if (no) no.onclick = function () { dlState.confirm = null; dlRenderResults(); };
+  var yt = $('#dlYoutube', host);
+  if (yt) yt.onclick = function () { dlStartYoutube(); };
+  host.querySelectorAll('[data-dl-candidate]').forEach(function (row) {
+    row.onclick = function () {
+      var parts = row.dataset.dlCandidate.split(':');
+      var index = Number(parts.pop());
+      var label = parts.join(':');
+      var group = dlState.result && dlState.result.groups.filter(function (g) {
+        return g.label === label;
+      })[0];
+      var candidate = group && group.candidates[index];
+      if (candidate) dlStart(candidate);
+    };
+  });
+}
+function dlBindJobs(host) {
+  if (!host) return;
+  host.querySelectorAll('[data-dl-cancel]').forEach(function (b) {
+    b.onclick = function () {
+      var job = dlState.jobs.filter(function (j) { return j.id === b.dataset.dlCancel; })[0];
+      if (job) dlCancel(job);
+    };
+  });
+}
+function dlRenderResults() {
+  var host = document.querySelector('#dlResults');
+  if (!host) return;
+  if (dlState.notConfigured) { render(); return; }
+  host.innerHTML = dlResultsHtml();
+  dlBindResults(host);
+}
+function dlRenderJobs() {
+  var host = document.querySelector('#dlJobs');
+  if (!host) return;
+  if (dlState.notConfigured) { render(); return; }
+  host.innerHTML = dlJobsHtml();
+  dlBindJobs(host);
+  var homeStatus = document.querySelector('#addMusicStatus');
+  if (homeStatus) homeStatus.textContent = dlHomeStatusText();
+}
+function dlHomeStatusText() {
+  var active = dlState.jobs.filter(dlJobActive).length;
+  if (active) return 'Downloading ' + active + (active === 1 ? ' song…' : ' songs…');
+  if (dlState.notConfigured) return 'Downloader not set up on this server';
+  return 'Search a song or paste a link — FLAC first';
+}
+function renderAddMusic(app) {
+  var shared = sharedState.playlists || [];
+  var chips = '';
+  if (shared.length) {
+    chips = '<div class="dl-shared"><span class="s">♡ Also add to:</span>' +
+      '<button class="chip' + (!dlState.sharedPlaylistId ? ' on' : '') +
+        '" data-dl-shared="">Just the library</button>' +
+      shared.map(function (p) {
+        return '<button class="chip' +
+          (dlState.sharedPlaylistId === p.id ? ' on' : '') +
+          '" data-dl-shared="' + esc(p.id) + '">' + esc(p.name) + '</button>';
+      }).join('') + '</div>';
+  }
+  app.innerHTML = backBtn() + '<h1>Add music</h1>' +
+    '<p class="sub">Search a song or artist, or paste a YouTube / Spotify / Apple link</p>' +
+    (dlState.notConfigured
+      ? '<div class="card dl-notconfigured"><div class="dl-nc-icon">♫</div>' +
+        '<h3>Downloader not configured on this server</h3>' +
+        '<p class="sub">This server doesn\'t have the Add music downloader ' +
+        'set up yet (DL-001). Everything else — your library, playlists, ' +
+        'Listen Together — keeps working as normal. The server owner can ' +
+        'enable it on the relay.</p></div>'
+      : '<form class="search-box dl-search" id="dlForm"><span>⌕</span>' +
+        '<input id="dlInput" type="search" autocomplete="off" ' +
+        'placeholder="Song, artist, or paste a link…" value="' +
+        esc(dlState.query) + '">' +
+        '<button class="btn small" type="submit" id="dlSearchBtn"' +
+        (dlState.searching ? ' disabled' : '') + '>Search</button></form>' +
+        chips +
+        '<div id="dlResults">' + dlResultsHtml() + '</div>' +
+        '<div id="dlJobs">' + dlJobsHtml() + '</div>');
+  bindBack(app);
+  if (dlState.notConfigured) return;
+  var form = $('#dlForm', app);
+  if (form) form.onsubmit = function (e) {
+    e.preventDefault();
+    dlSearch($('#dlInput', app).value);
+  };
+  app.querySelectorAll('[data-dl-shared]').forEach(function (b) {
+    b.onclick = function () {
+      dlState.sharedPlaylistId = b.dataset.dlShared || null;
+      renderAddMusic(app);
+    };
+  });
+  dlBindResults($('#dlResults', app));
+  dlBindJobs($('#dlJobs', app));
+  loadSharedMeta().then(function () {
+    var top = view.stack[view.stack.length - 1];
+    if (top && top.kind === 'addMusic' &&
+        (sharedState.playlists || []).length !== shared.length)
+      renderAddMusic(app);
+  }).catch(function () {});
+  if (!dlState.statusChecked) {
+    dlState.statusChecked = true;
+    dlFetchStatus().then(function () {
+      var top = view.stack[view.stack.length - 1];
+      if (top && top.kind === 'addMusic') renderAddMusic(app);
+    });
+  }
+  dlFetchJobs();
+  dlStartPolling();
+}
+
 function renderHome(app) {
   app.innerHTML = '<h1>' + greeting() + ', ' + esc(session.username) + '</h1>' +
     '<p class="sub">What will you listen to today?</p>' +
@@ -3298,6 +4069,9 @@ function renderHome(app) {
       ? 'On now · ' + esc(smartRadio.label) + ' — tap to restart from this song'
       : 'Endless similar tracks from your own library') + '</div>' +
     '<div class="hearts">✦</div></button>' +
+    '<button class="lt-home addmusic-home" id="addMusicBtn"><div class="big">＋ Add music</div>' +
+    '<div class="small" id="addMusicStatus">' + esc(dlHomeStatusText()) + '</div>' +
+    '<div class="hearts">⬇</div></button>' +
     '<div id="homeShared"></div>' +
     '<h2>Moods</h2><div class="row-scroll" id="moodRow">' +
     MOODS.map(function (m) {
@@ -3305,7 +4079,7 @@ function renderHome(app) {
         m.a + ',' + m.b + ')"><div class="sym">' + m.sym + '</div><div class="name">' + m.title +
         '</div><div class="tag">' + m.tag + '</div></button>';
     }).join('') + '</div>' +
-    '<div id="homeDiscovery"></div><div id="homeQuick"></div><div id="homeRecent"></div>';
+    '<div id="homeDiscovery"></div><div id="homeRecent"></div><div id="homeQuick"></div>';
   var holdTimer = 0, held = false;
   var sBtn = $('#surpriseBtn', app);
   sBtn.addEventListener('pointerdown', function () {
@@ -3319,6 +4093,7 @@ function renderHome(app) {
   $('#ltHomeBtn', app).onclick = function () { pushView({ kind: 'listen' }); };
   $('#radioHomeBtn', app).onclick = function () { libraryTab = 'radio'; goTab('library'); };
   $('#smartHomeBtn', app).onclick = startSmartRadioHome;
+  $('#addMusicBtn', app).onclick = function () { pushView({ kind: 'addMusic' }); };
   /* Shared playlists with the partner, right on Home */
   loadSharedMeta().then(function () {
     var host = $('#homeShared', app);
@@ -3385,17 +4160,57 @@ function renderHome(app) {
       b.onclick = function () { pushView({ kind: 'album', id: b.dataset.al }); };
     });
   }).catch(function () {});
+  /* Recently added: newest albums (tap plays the album) + newest
+     songs from them (tap plays the recently-added queue). Calm rows,
+     same tiles/song-rows as the rest of Home. */
   api('getAlbumList2', { type: 'newest', size: 12 }).then(function (r) {
     var albums = (r.albumList2 && r.albumList2.album) || [];
+    if (!albums.length)
+      return api('getAlbumList2', { type: 'recent', size: 12 }).then(function (rr) {
+        return (rr.albumList2 && rr.albumList2.album) || [];
+      });
+    return albums;
+  }).then(function (albums) {
     var host = $('#homeRecent', app);
     if (!host || !albums.length) return;
     host.innerHTML = '<h2>Recently added</h2><div class="row-scroll">' +
       albums.map(function (a) {
-        return '<button class="tile" data-al="' + esc(a.id) + '">' + artImg(a.coverArt || a.id, 300, '', a.name) +
-          '<div class="t">' + esc(a.name) + '</div><div class="s">' + esc(a.artist || '') + '</div></button>';
-      }).join('') + '</div>';
-    host.querySelectorAll('[data-al]').forEach(function (b) {
-      b.onclick = function () { pushView({ kind: 'album', id: b.dataset.al }); };
+        return '<button class="tile" data-ra-album="' + esc(a.id) + '">' +
+          artImg(a.coverArt || a.id, 300, '', a.name) +
+          '<div class="t">' + esc(a.name) + '</div><div class="s">' +
+          esc(a.artist || '') + '</div></button>';
+      }).join('') + '</div><div id="homeRecentSongs"></div>';
+    host.querySelectorAll('[data-ra-album]').forEach(function (b) {
+      b.onclick = function () {
+        var album = albums.filter(function (a) { return a.id === b.dataset.raAlbum; })[0];
+        api('getAlbum', { id: b.dataset.raAlbum }).then(function (rr) {
+          var songs = ((rr.album || {}).song || []).map(normSong);
+          if (songs.length) {
+            playQueue(songs, 0, album ? album.name : 'Recently added');
+            openPlayer();
+          } else toast('That album has no songs yet');
+        }).catch(function (e) { showError(e); });
+      };
+    });
+    return Promise.all(albums.slice(0, 6).map(function (a) {
+      return api('getAlbum', { id: a.id }).then(function (rr) {
+        return ((rr.album || {}).song || []).map(normSong);
+      }).catch(function () { return []; });
+    })).then(function (perAlbum) {
+      var seen = {}, songs = [];
+      perAlbum.forEach(function (list) {
+        list.forEach(function (song) {
+          if (song.id && !seen[song.id]) { seen[song.id] = 1; songs.push(song); }
+        });
+      });
+      if (songs.some(function (song) { return song.created; }))
+        songs.sort(function (a, b) {
+          return String(b.created).localeCompare(String(a.created));
+        });
+      songs = songs.slice(0, 12);
+      var songHost = $('#homeRecentSongs', app);
+      if (!songHost || !songs.length) return;
+      songHost.appendChild(songList(songs, 'Recently added'));
     });
   }).catch(function () {});
 }
@@ -3721,14 +4536,17 @@ function renderAlbum(app, id) {
   }).catch(function (e) { viewError(body, e); });
 }
 function playNextSongSilent(song) {
-  player.queue.splice(player.index + 1, 0, song);
-  if (player.shuffle) player.order.splice(player.order.indexOf(player.index) + 1, 0, player.index + 1);
+  insertPlayNext(song);
   ltBroadcastSoon();
 }
 function addToQueueSilent(song) {
   if (!currentSong()) { playQueue([song], 0, 'Queue'); return; }
+  var orderWasValid = shuffleOrderValid();
   player.queue.push(song);
-  if (player.shuffle) player.order.push(player.queue.length - 1);
+  if (player.shuffle) {
+    if (orderWasValid) player.order.push(player.queue.length - 1);
+    else rebuildShuffleOrder();
+  }
   ltBroadcastSoon();
 }
 function renderArtist(app, id) {
@@ -4130,7 +4948,7 @@ function renderSettings(app) {
     (diagnostics.length === 1 ? 'error' : 'errors') + ' with codes</span></span><span>›</span></button>' +
     '</div>' +
     '<h2>About</h2><div class="card"><div class="set-row"><span class="meta">' +
-    '<span class="t">Navidrome Player · Web v12</span><br><span class="s">40 animated themes, shared playlists, Free Radio, Moods, ' +
+    '<span class="t">Navidrome Player · Web v13</span><br><span class="s">40 animated themes, shared playlists, Free Radio, Moods, ' +
     'sleep timer, Duet Stats, karaoke lyrics, Smart Radio, ' +
     'Surprise me. Add to Home Screen for the full-screen app. Offline downloads and CarPlay ' +
     'are Android-only — the browser can’t do them.</span></span></div>' +
@@ -4565,7 +5383,7 @@ function checkForWebUpdate() {
   var had = !!$('#updateBanner');
   swReg.update().then(function () {
     setTimeout(function () {
-      if (!had && !$('#updateBanner')) toast('You’re up to date (Web v12)');
+      if (!had && !$('#updateBanner')) toast('You’re up to date (Web v13)');
     }, 1600);
   }).catch(function () { toast('Couldn’t check — are you online?'); });
 }

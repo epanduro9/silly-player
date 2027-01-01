@@ -700,10 +700,13 @@ async function handleShared(req, res) {
   }
 
   if (rest.length === 1 && rest[0] === 'health' && method === 'GET') {
+    let download = null;
+    try { download = await require('./download-api').downloadStatus(); } catch (_) {}
     return sendJson(res, 200, {
       ok: true, version: 1, sharedPlaylists: db.sharedPlaylists.length,
       radioStations: RADIO_STATIONS.length,
       duetPairs: Object.keys(db.duet.pairs).length,
+      download,
     });
   }
 
@@ -720,6 +723,14 @@ async function handleShared(req, res) {
   }
 
   try {
+    /* /download/* — in-app downloader (download-api.js). Same auth as
+       everything else here; slskd credentials never leave the server. */
+    if (rest[0] === 'download') {
+      return require('./download-api').handleDownload(req, res, {
+        username, creds: credentialsFrom(req, url), rest: rest.slice(1),
+      });
+    }
+
     /* GET /me */
     if (rest.length === 1 && rest[0] === 'me' && method === 'GET') {
       return sendJson(res, 200, { username });
@@ -973,8 +984,21 @@ function addSongs(p, input, username) {
   return { added, skipped };
 }
 
+/* Used by download-api.js after a downloaded song lands in Navidrome:
+   add it to a shared playlist with who-added credit. Returns
+   {added, skipped} or null when the playlist does not exist. */
+function sharedPlaylistExists(id) { return !!findShared(cleanId(id)); }
+function addToSharedPlaylist(id, songMeta, username) {
+  const p = findShared(cleanId(id));
+  if (!p) return null;
+  const result = addSongs(p, [songMeta], username);
+  p.updatedAt = nowIso();
+  saveDb();
+  return result;
+}
+
 module.exports = {
-  handleShared, RADIO_STATIONS,
+  handleShared, RADIO_STATIONS, sharedPlaylistExists, addToSharedPlaylist,
   _internals: {
     processCover, cleanSong, addSongs,
     duetHeartbeat, duetAction, duetStats, duetSetEnabled, duetEnabled,

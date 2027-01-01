@@ -10,6 +10,8 @@ import com.sillyplayer.app.data.LyricsParser
 import com.sillyplayer.app.data.SmartRadioMatcher
 import com.sillyplayer.app.data.SmartSeed
 import com.sillyplayer.app.data.Song
+import com.sillyplayer.app.playback.CoverArt
+import com.sillyplayer.app.playback.PlaybackRecovery
 import com.sillyplayer.app.playback.SleepTimerMath
 import com.sillyplayer.app.playback.SleepTimerMode
 import com.sillyplayer.app.playback.SleepTimerState
@@ -488,5 +490,46 @@ class WidgetPagingTest {
         val all = (0 until WidgetPaging.pageCount(perPage = 4))
             .flatMap { WidgetPaging.pageItems(it, perPage = 4) }
         assertEquals((0..8).toList(), all)
+    }
+}
+
+class RepeatQueueLogicTest {
+    // Jan 1, 2027: "sometimes a song repeats a lot" — repeat-one left
+    // on carried into every newly picked queue and looped its first
+    // song; manual Next under repeat-one restarted the same track.
+    @Test fun repeatOneDoesNotCarryIntoNewQueue() {
+        assertEquals(
+            PlaybackRecovery.REPEAT_OFF,
+            PlaybackRecovery.repeatForNewQueue(PlaybackRecovery.REPEAT_ONE)
+        )
+        assertEquals(
+            PlaybackRecovery.REPEAT_ALL,
+            PlaybackRecovery.repeatForNewQueue(PlaybackRecovery.REPEAT_ALL)
+        )
+        assertEquals(
+            PlaybackRecovery.REPEAT_OFF,
+            PlaybackRecovery.repeatForNewQueue(PlaybackRecovery.REPEAT_OFF)
+        )
+    }
+
+    @Test fun errorRetryNeverReplaysTrackTail() {
+        // Mid-track: resume where it died.
+        assertEquals(42_000L, PlaybackRecovery.errorResumeMs(42_000, 200_000))
+        // Last 1.5 s: advance instead of retrying the tail.
+        assertEquals(-1L, PlaybackRecovery.errorResumeMs(199_000, 200_000))
+        assertEquals(-1L, PlaybackRecovery.errorResumeMs(200_000, 200_000))
+        assertEquals(-1L, PlaybackRecovery.errorResumeMs(205_000, 200_000))
+        // Unknown duration (transcode): resume as before.
+        assertEquals(42_000L, PlaybackRecovery.errorResumeMs(42_000, 0))
+        assertEquals(0L, PlaybackRecovery.errorResumeMs(-5, 200_000))
+    }
+
+    @Test fun placeholderLabelMathIsStable() {
+        assertEquals(CoverArt.hueFor("GUTS"), CoverArt.hueFor("GUTS"))
+        assertTrue(CoverArt.hueFor("GUTS") in 0..359)
+        assertEquals("G", CoverArt.initialFor("GUTS"))
+        assertEquals("A", CoverArt.initialFor("  AM"))
+        assertEquals("♪", CoverArt.initialFor("!!!"))
+        assertEquals("♪", CoverArt.initialFor(""))
     }
 }

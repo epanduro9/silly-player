@@ -32,6 +32,22 @@ credentials. Recent errors are listed in **Settings > Diagnostics**.
 | DUET-022 | Duet Stats | Duet Stats could not load, or the opt-in/out toggle failed (heartbeat/action reports are quiet and never show this) | Check connection and retry from Listen Together > Duet Stats |
 | SMART-023 | Smart Radio | Smart Radio could not build a station (library unreachable and nothing downloaded) | Check connection, or download songs for offline stations |
 | WID-024 | Widgets | A home-screen widget action could not run (not signed in / offline / nothing queued) | Open the app and check sign-in and connection |
+| DL-001 | Add music | Downloader not configured on this server (self-host without the relay downloader) | Nothing to fix in the app; the server owner enables it on the relay. The rest of the app keeps working |
+| DL-002 | Add music | Bad input or unsupported link | Paste a YouTube/Spotify/Apple track link, or search by song/artist |
+| DL-003 | Add music | Soulseek (slskd) unreachable | Retry later; the YouTube fallback may still work |
+| DL-004 | Add music | Result is below the quality floor (default 192 kbps) | Confirm in the dialog to download anyway, or pick a better result |
+| DL-005 | Add music | Search result expired (30 min) | Search again |
+| DL-006 | Add music | YouTube fallback unavailable/failed | Pick a Soulseek result instead |
+| DL-007 | Add music | Soulseek peer failed/rejected the download (shown on the job) | Pick another result |
+| DL-008 | Add music | Could not file the download into the library (job) | Check server disk/permissions |
+| DL-010 | Add music | Already in the library | Confirm in the dialog to download another copy |
+| DL-011 | Add music | Cancelling someone else's job | Only your own downloads can be cancelled |
+| DL-012 | Add music | Job interrupted by a server restart (job) | Start it again |
+| DL-013 | Add music | Rate limited | Wait a minute and retry |
+| DL-014 | Add music | Job not found | Refresh the downloads list |
+| DL-015 | Add music | Warning: scan/shared-playlist add pending or failed; song still downloaded | It should appear in the library shortly |
+| DL-016 | Add music | Download timed out (30 min, job) | Pick another result |
+| DL-018 | Add music | Download queue full (20 jobs) | Wait for some to finish |
 | GEN-000 | General | Unexpected error | Copy the details and send them to Muse |
 
 Notes:

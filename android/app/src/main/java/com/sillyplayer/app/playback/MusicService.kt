@@ -14,6 +14,7 @@ import androidx.media.app.NotificationCompat as MediaNotificationCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -177,7 +178,26 @@ class MusicService : MediaLibraryService() {
             },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaLibrarySession.Builder(this, playerManager.player, LibraryCallback())
+        // Session player wrapper: car/notification/headset Next and
+        // Previous go through PlayerManager's distinct-track logic.
+        // ExoPlayer's own seekToNextMediaItem under REPEAT_MODE_ONE
+        // restarts the current song, so the car's Next button could
+        // never escape a looping track.
+        val sessionPlayer = object : ForwardingPlayer(playerManager.player) {
+            override fun seekToNextMediaItem() {
+                playerManager.next()
+            }
+            override fun seekToNext() {
+                playerManager.next()
+            }
+            override fun seekToPreviousMediaItem() {
+                playerManager.previous()
+            }
+            override fun seekToPrevious() {
+                playerManager.previous()
+            }
+        }
+        session = MediaLibrarySession.Builder(this, sessionPlayer, LibraryCallback())
             .setSessionActivity(sessionActivity)
             .build()
         createNotificationChannel()
@@ -312,6 +332,7 @@ class MusicService : MediaLibraryService() {
                     .setTitle(title)
                     .setSubtitle(subtitle)
                     .setMediaType(mediaType)
+                    .setArtwork(null, title)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .build()
@@ -328,6 +349,7 @@ class MusicService : MediaLibraryService() {
                     .setTitle(title)
                     .setSubtitle(subtitle)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                    .setArtwork(null, title)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
                     .build()
@@ -356,9 +378,15 @@ class MusicService : MediaLibraryService() {
                     .setTitle(song.displayTitle)
                     .setArtist(song.displayArtist)
                     .setAlbumTitle(if (song.isRadio) "Free Radio • LIVE" else song.displayAlbum)
-                    // Server URL, not the downloaded-art file: Android Auto
-                    // is another process and cannot open app-private files.
-                    .setArtworkUri(repo.artworkUrlFor(song, 400)?.let { android.net.Uri.parse(it) })
+                    // Remote URL only, never the downloaded-art file:
+                    // Android Auto is another process and cannot open
+                    // app-private files (artworkUrlFor returns file://
+                    // for downloaded songs — the blank grey square in
+                    // the car). No remote art = placeholder bytes.
+                    .setArtwork(
+                        repo.remoteArtworkUrlFor(song, 400),
+                        song.album ?: song.displayTitle
+                    )
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                     .setDurationMs(song.durationMs.takeIf { it > 0 })
                     .setTrackNumber(song.track)
@@ -380,7 +408,7 @@ class MusicService : MediaLibraryService() {
                     .setTitle(album.name ?: "Unknown album")
                     .setArtist(album.artist ?: "")
                     .setSubtitle(album.songCount?.let { countLabel(it, "song") })
-                    .setArtworkUri(repo.coverArtUrl(album.coverArt, 400)?.let { android.net.Uri.parse(it) })
+                    .setArtwork(repo.remoteArtworkUrlForAlbum(album, 400), album.name)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_ALBUM)
                     .setReleaseYear(album.year)
                     .setGenre(album.genre)
@@ -398,7 +426,11 @@ class MusicService : MediaLibraryService() {
                 MediaMetadata.Builder()
                     .setTitle(artist.name ?: "Unknown artist")
                     .setSubtitle(countLabel(artist.albumCount ?: 0, "album"))
-                    .setArtworkUri(repo.coverArtUrl(artist.coverArt, 400)?.let { android.net.Uri.parse(it) })
+                    .setArtwork(
+                        repo.coverArtUrl(artist.coverArt, 400)
+                            ?: repo.coverArtUrl(artist.id, 400),
+                        artist.name
+                    )
                     .setMediaType(MediaMetadata.MEDIA_TYPE_ARTIST)
                     .setIsBrowsable(true)
                     .setIsPlayable(false)
@@ -413,7 +445,11 @@ class MusicService : MediaLibraryService() {
                 MediaMetadata.Builder()
                     .setTitle(pl.displayName)
                     .setSubtitle(countLabel(pl.songCount ?: 0, "song"))
-                    .setArtworkUri(repo.artworkUrlForPlaylist(pl, 400)?.let { android.net.Uri.parse(it) })
+                    .setArtwork(
+                        repo.artworkUrlForPlaylist(pl, 400)
+                            ?.takeIf { it.startsWith("http") },
+                        pl.displayName
+                    )
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     .setTotalTrackCount(pl.songCount)
                     .setIsBrowsable(true)
@@ -435,9 +471,10 @@ class MusicService : MediaLibraryService() {
                         "Shared · ${countLabel(summary.songCount, "song")}" +
                             (summary.createdBy?.let { " · by $it" } ?: "")
                     )
-                    .setArtworkUri(
+                    .setArtwork(
                         repo.sharedCoverUrl(summary.coverUrl)
-                            ?.let { android.net.Uri.parse(it) }
+                            ?.takeIf { it.startsWith("http") },
+                        summary.name
                     )
                     .setMediaType(MediaMetadata.MEDIA_TYPE_PLAYLIST)
                     .setTotalTrackCount(summary.songCount)
@@ -464,7 +501,7 @@ class MusicService : MediaLibraryService() {
                         "● LIVE" + (station.genre?.let { " · $it" } ?: "")
                     )
                     .setAlbumTitle("Free Radio • LIVE")
-                    .setArtworkUri(station.artUrl?.let { android.net.Uri.parse(it) })
+                    .setArtwork(station.artUrl, station.name)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
                     .setGenre(station.genre)
                     .setIsBrowsable(false)
@@ -886,6 +923,9 @@ class MusicService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // A tap in the car picks a new queue: repeat-one from an
+            // earlier queue must not loop its first song forever.
+            playerManager.clearRepeatOneForNewQueue()
             val result = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
             val original = mediaItems.toList()
             scope.launch {
@@ -1286,6 +1326,7 @@ class MusicService : MediaLibraryService() {
                 MediaMetadata.Builder()
                     .setTitle(if (name.isNullOrBlank()) "Shuffle artist" else "Shuffle $name")
                     .setSubtitle("All tracks, shuffled")
+                    .setArtwork(null, name ?: "Shuffle")
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
                     .setIsBrowsable(false)
                     .setIsPlayable(true)

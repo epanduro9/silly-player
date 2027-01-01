@@ -211,9 +211,15 @@ object WidgetUpdater {
         val url = app.playerManager.state.value.queueArtUrl
             ?: app.repo.artworkUrlFor(song, 300)
         if (url.isNullOrBlank()) {
+            // No picture anywhere: generated placeholder, never blank.
+            val placeholder = rounded(
+                com.sillyplayer.app.playback.CoverArt.placeholderBitmap(
+                    song.album ?: song.displayTitle
+                ), 28f
+            )
             cachedArtSongId = songId
-            cachedArtBitmap = null
-            return null
+            cachedArtBitmap = placeholder
+            return placeholder
         }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
@@ -231,8 +237,15 @@ object WidgetUpdater {
                 rounded(raw, 28f)
             }.getOrNull()
         }
+        // Fetch failed (offline, missing art): placeholder instead of
+        // a blank widget square.
+        val effective = bitmap ?: rounded(
+            com.sillyplayer.app.playback.CoverArt.placeholderBitmap(
+                song.album ?: song.displayTitle
+            ), 28f
+        )
         cachedArtSongId = songId
-        cachedArtBitmap = bitmap
+        cachedArtBitmap = effective
         if (bitmap != null) {
             withContext(Dispatchers.IO) {
                 runCatching {
@@ -243,7 +256,7 @@ object WidgetUpdater {
                 }
             }
         }
-        return bitmap
+        return effective
     }
 
     private fun nowPlayingViews(context: Context, artwork: Bitmap?): RemoteViews {

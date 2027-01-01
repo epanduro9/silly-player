@@ -18,7 +18,14 @@ import java.net.URLEncoder
 
 sealed class ApiResult<out T> {
     data class Ok<T>(val value: T) : ApiResult<T>()
-    data class Err(val message: String, val code: String = "GEN-000") : ApiResult<Nothing>()
+    data class Err(
+        val message: String,
+        val code: String = "GEN-000",
+        /** v4.4: downloader not configured on this server (calm state). */
+        val notConfigured: Boolean = false,
+        /** v4.4: "lowQuality" (DL-004) / "duplicate" (DL-010) confirm. */
+        val downloadConfirm: String? = null
+    ) : ApiResult<Nothing>()
 }
 
 
@@ -570,7 +577,7 @@ class NavidromeRepository(
             bitRate = song.bitRate,
             undecodable = needsTranscode(song)
         )
-        return authedUrl(creds.serverUrl, creds.username, creds.password, "stream", mapOf("id" to (song.id ?: "")) + extra)
+        return authedUrl(creds.serverUrl, creds.username, creds.password, "stream", mapOf("id" to (song.id ?: "")) + extra, settings.authSaltFor(creds.username))
     }
 
     /** Downloads always fetch original quality (transcoding only formats
@@ -578,12 +585,12 @@ class NavidromeRepository(
      *  compression must not shrink the offline library. */
     fun downloadUrl(song: Song): String {
         val extra = if (needsTranscode(song)) mapOf("format" to "flac") else emptyMap()
-        return authedUrl(creds.serverUrl, creds.username, creds.password, "stream", mapOf("id" to (song.id ?: "")) + extra)
+        return authedUrl(creds.serverUrl, creds.username, creds.password, "stream", mapOf("id" to (song.id ?: "")) + extra, settings.authSaltFor(creds.username))
     }
 
     fun coverArtUrl(coverArtId: String?, size: Int = 500): String? {
         if (coverArtId.isNullOrBlank()) return null
-        return authedUrl(creds.serverUrl, creds.username, creds.password, "getCoverArt", mapOf("id" to coverArtId, "size" to size.toString()))
+        return authedUrl(creds.serverUrl, creds.username, creds.password, "getCoverArt", mapOf("id" to coverArtId, "size" to size.toString()), settings.authSaltFor(creds.username))
     }
 
     /** Resolves artwork for a song/album: downloaded file first (works
@@ -602,12 +609,53 @@ class NavidromeRepository(
         if (albumId != null) {
             settings.customArtwork[albumId]?.let { return it }
         }
+        // Fallback chain: the song's own cover id, then the album id,
+        // then the artist id (Navidrome's getCoverArt resolves all
+        // three). A track with no embedded art in an album that has
+        // some — or an artist with an image — still shows a picture
+        // instead of a blank square.
         return coverArtUrl(song.coverArt, size)
+            ?: coverArtUrl(song.albumId, size)
+            ?: coverArtUrl(song.artistId, size)
+    }
+
+    /**
+     * Artwork URL another process can actually open (Android Auto,
+     * notification shade): http(s) only. Downloaded-art file:// URIs
+     * and picked-image content:// URIs are app-private — handing one to
+     * Auto is exactly how a song with perfectly good art rendered as a
+     * blank grey square in the car. Null means "no remote art"; the
+     * caller supplies generated placeholder bytes instead.
+     */
+    fun remoteArtworkUrlFor(song: Song, size: Int = 500): String? {
+        if (song.isRadio) return song.radioArt?.takeIf { it.startsWith("http") }
+        song.albumId?.let { albumId ->
+            settings.customArtwork[albumId]
+                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?.let { return it }
+        }
+        return coverArtUrl(song.coverArt, size)
+            ?: coverArtUrl(song.albumId, size)
+            ?: coverArtUrl(song.artistId, size)
     }
 
     fun artworkUrlForAlbum(album: Album, size: Int = 500): String? {
         album.id?.let { settings.customArtwork[it]?.let { u -> return u } }
         return coverArtUrl(album.coverArt, size)
+            ?: coverArtUrl(album.id, size)
+            ?: coverArtUrl(album.artistId, size)
+    }
+
+    /** Remote-only album art for Android Auto (see remoteArtworkUrlFor). */
+    fun remoteArtworkUrlForAlbum(album: Album, size: Int = 400): String? {
+        album.id?.let { id ->
+            settings.customArtwork[id]
+                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                ?.let { return it }
+        }
+        return coverArtUrl(album.coverArt, size)
+            ?: coverArtUrl(album.id, size)
+            ?: coverArtUrl(album.artistId, size)
     }
 
     /** Artwork for an ordinary playlist: the user's custom cover
@@ -845,6 +893,104 @@ class NavidromeRepository(
             null
         }
     }
+
+    // ---------- v4.4 Recently Added (Home) ----------
+    // Newest albums first (getAlbumList2 type=newest, falling back to
+    // type=recent), plus their songs newest-first for tap-to-play rows.
+    // Song order uses the server `created` stamp when present, else
+    // newest-album order. Bounded: 12 albums, songs from the first 6.
+
+    suspend fun recentlyAdded(): Pair<List<Album>, List<Song>> {
+        var albums = when (val r = getAlbums("newest", 12)) {
+            is ApiResult.Ok -> r.value
+            is ApiResult.Err -> emptyList()
+        }
+        if (albums.isEmpty()) {
+            albums = when (val r = getAlbums("recent", 12)) {
+                is ApiResult.Ok -> r.value
+                is ApiResult.Err -> emptyList()
+            }
+        }
+        if (albums.isEmpty()) return emptyList<Album>() to emptyList()
+        val perAlbum = coroutineScope {
+            albums.take(6).map { album ->
+                async {
+                    val id = album.id ?: return@async emptyList<Song>()
+                    when (val r = getAlbumSongs(id)) {
+                        is ApiResult.Ok -> r.value
+                        is ApiResult.Err -> emptyList()
+                    }
+                }
+            }.awaitAll()
+        }
+        val songs = perAlbum.flatten().distinctBy { it.id }
+        val ordered = if (songs.any { !it.created.isNullOrBlank() }) {
+            songs.sortedByDescending { it.created ?: "" }
+        } else songs
+        return albums to ordered.take(12)
+    }
+
+    // ---------- v4.4 Add music downloader ----------
+    // Relay /shared/v1/download/*; DL-xxx codes pass through plainly.
+    // "Not configured" (old/public relay without the downloader) is a
+    // calm state, not an error dialog — see DownloadException.
+
+    private fun downloadErr(e: Exception, fallbackCode: String): ApiResult.Err {
+        if (e is CancellationException) throw e
+        val mapped = when (e) {
+            is DownloadException -> AppError(e.dlCode, e.message ?: "Download failed.")
+            else -> mapError(context, e, fallbackCode).copy(code = fallbackCode)
+        }
+        // Not-configured is expected on self-hosts; don't fill Diagnostics.
+        if ((e as? DownloadException)?.notConfigured != true) ErrorLog.log(mapped)
+        return ApiResult.Err(
+            mapped.message, mapped.code,
+            notConfigured = (e as? DownloadException)?.notConfigured == true,
+            downloadConfirm = (e as? DownloadException)?.confirmKind
+        )
+    }
+
+    private suspend fun <T> downloadCall(
+        fallbackCode: String,
+        block: () -> T
+    ): ApiResult<T> = withContext(Dispatchers.IO) {
+        try {
+            ok(block())
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { downloadErr(e, fallbackCode) }
+    }
+
+    suspend fun downloadStatus(): ApiResult<DownloadStatus> =
+        downloadCall("DL-001") { shared.downloadStatus() }
+
+    suspend fun downloadSearch(input: String): ApiResult<DownloadSearchResult> =
+        downloadCall("DL-003") { shared.downloadSearch(input) }
+
+    suspend fun downloadStart(
+        candidate: DownloadCandidate,
+        sharedPlaylistId: String? = null,
+        allowLowQuality: Boolean = false,
+        allowDuplicate: Boolean = false
+    ): ApiResult<DownloadJob?> = downloadCall("DL-007") {
+        shared.downloadStart(candidate, sharedPlaylistId, allowLowQuality, allowDuplicate)
+    }
+
+    suspend fun downloadStartYoutube(
+        query: String,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        sharedPlaylistId: String? = null,
+        allowDuplicate: Boolean = false
+    ): ApiResult<DownloadJob?> = downloadCall("DL-006") {
+        shared.downloadStartYoutube(query, title, artist, album, sharedPlaylistId, allowDuplicate)
+    }
+
+    suspend fun downloadJobs(): ApiResult<List<DownloadJob>> =
+        downloadCall("DL-003") { shared.downloadJobs() }
+
+    suspend fun downloadCancel(jobId: String): ApiResult<Boolean> =
+        downloadCall("DL-011") { shared.downloadCancel(jobId); true }
 
     // ---------- Artwork search (best effort) ----------
 

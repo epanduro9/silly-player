@@ -31,7 +31,8 @@ interface SharedTransport {
         url: String,
         headers: Map<String, String>,
         body: ByteArray?,
-        contentType: String?
+        contentType: String?,
+        readTimeoutSec: Long = 30
     ): SharedHttpResponse
 }
 
@@ -47,8 +48,13 @@ class OkHttpSharedTransport : SharedTransport {
         url: String,
         headers: Map<String, String>,
         body: ByteArray?,
-        contentType: String?
+        contentType: String?,
+        readTimeoutSec: Long
     ): SharedHttpResponse {
+        // Soulseek search waits up to ~30 s server-side; it asks for a
+        // longer read window than the default 30 s.
+        val http = if (readTimeoutSec == 30L) client else client.newBuilder()
+            .readTimeout(readTimeoutSec, TimeUnit.SECONDS).build()
         val builder = Request.Builder().url(url)
         headers.forEach { (k, v) -> builder.header(k, v) }
         val requestBody = body?.toRequestBody(
@@ -62,7 +68,7 @@ class OkHttpSharedTransport : SharedTransport {
             "PATCH" -> builder.patch(requestBody ?: ByteArray(0).toRequestBody(null))
             else -> builder.method(method, requestBody)
         }
-        client.newCall(builder.build()).execute().use { resp ->
+        http.newCall(builder.build()).execute().use { resp ->
             return SharedHttpResponse(resp.code, resp.body?.string())
         }
     }
@@ -298,5 +304,116 @@ class SharedApiClient(
             if (!t.isJsonNull) add("track", t)
         }
         return DuetParse.enabled(call("POST", "/duet/action", body))
+    }
+
+    // ---------- v4.4 Add music downloader ----------
+    // Relay /shared/v1/download/* (Soulseek + YouTube fallback), same
+    // Navidrome-token auth as shared/duet. Failures keep their DL-xxx
+    // code (DownloadParse.errorFrom); a missing route on an old/public
+    // relay reads as "not configured" (DL-001), never a crash.
+
+    private fun dlCall(
+        method: String,
+        path: String,
+        jsonBody: JsonObject?,
+        fallbackCode: String,
+        readTimeoutSec: Long = 30
+    ): JsonObject {
+        val body = jsonBody?.toString()?.toByteArray(Charsets.UTF_8)
+        val resp = transport.execute(
+            method, baseProvider() + path, authHeaders(), body,
+            if (jsonBody != null) "application/json" else null,
+            readTimeoutSec
+        )
+        if (resp.status !in 200..299) {
+            throw DownloadParse.errorFrom(resp.status, resp.body, fallbackCode)
+        }
+        val parsed = resp.body?.takeIf { it.isNotBlank() }?.let {
+            runCatching { JsonParser.parseString(it) }.getOrNull()
+        }
+        return when {
+            parsed == null -> JsonObject()
+            parsed.isJsonObject -> parsed.asJsonObject
+            parsed.isJsonArray -> JsonObject().apply { add("results", parsed.asJsonArray) }
+            else -> JsonObject()
+        }
+    }
+
+    /** GET /download/status — enabled / YouTube availability. */
+    fun downloadStatus(): DownloadStatus =
+        DownloadParse.status(dlCall("GET", "/download/status", null, "DL-001"))
+
+    /** Search by song/artist text, or resolve a pasted
+     *  YouTube/Spotify/Apple link. Sends {query} or {link}. */
+    fun downloadSearch(input: String): DownloadSearchResult {
+        val trimmed = input.trim()
+        val body = JsonObject().apply {
+            if (DownloadFormat.isLink(trimmed)) addProperty("link", trimmed)
+            else addProperty("query", trimmed)
+        }
+        return DownloadParse.searchResult(
+            dlCall("POST", "/download/search", body, "DL-003", readTimeoutSec = 75), trimmed
+        )
+    }
+
+    /**
+     * Start downloading one picked result (contract: {resultId,
+     * allowLowQuality, allowDuplicate, addToSharedPlaylistId,
+     * title/artist/album tag overrides}). DL-004/DL-010 come back as
+     * confirmKind on the exception; the UI asks and resends.
+     */
+    fun downloadStart(
+        candidate: DownloadCandidate,
+        sharedPlaylistId: String? = null,
+        allowLowQuality: Boolean = false,
+        allowDuplicate: Boolean = false
+    ): DownloadJob? {
+        val body = JsonObject().apply {
+            addProperty("resultId", candidate.id)
+            addProperty("allowLowQuality", allowLowQuality)
+            addProperty("allowDuplicate", allowDuplicate)
+            sharedPlaylistId?.let { addProperty("addToSharedPlaylistId", it) }
+            addProperty("title", candidate.title)
+            candidate.artist?.let { addProperty("artist", it) }
+            candidate.album?.let { addProperty("album", it) }
+        }
+        return DownloadParse.singleJob(
+            dlCall("POST", "/download/start", body, "DL-007")
+        )
+    }
+
+    /** YouTube fallback (contract: {source:"youtube", query|link,
+     *  addToSharedPlaylistId, title/artist/album}). A Spotify/Apple
+     *  link works too — the relay extracts metadata, then searches
+     *  YouTube for that track. */
+    fun downloadStartYoutube(
+        query: String,
+        title: String? = null,
+        artist: String? = null,
+        album: String? = null,
+        sharedPlaylistId: String? = null,
+        allowDuplicate: Boolean = false
+    ): DownloadJob? {
+        val body = JsonObject().apply {
+            addProperty("source", "youtube")
+            if (DownloadFormat.isLink(query)) addProperty("link", query)
+            else addProperty("query", query)
+            addProperty("allowDuplicate", allowDuplicate)
+            sharedPlaylistId?.let { addProperty("addToSharedPlaylistId", it) }
+            title?.let { addProperty("title", it) }
+            artist?.let { addProperty("artist", it) }
+            album?.let { addProperty("album", it) }
+        }
+        return DownloadParse.singleJob(
+            dlCall("POST", "/download/start", body, "DL-006")
+        )
+    }
+
+    fun downloadJobs(): List<DownloadJob> =
+        DownloadParse.jobs(dlCall("GET", "/download/jobs", null, "DL-003"))
+
+    fun downloadCancel(jobId: String) {
+        val body = JsonObject().apply { addProperty("jobId", jobId) }
+        dlCall("POST", "/download/cancel", body, "DL-011")
     }
 }
